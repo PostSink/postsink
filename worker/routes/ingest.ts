@@ -14,7 +14,7 @@ import { verifyTurnstile } from "../turnstile";
 import { acceptMessage, recordMessage, type SubmissionMeta } from "../pipeline";
 import { allMatches, countHits, firstMatch, listRules, trapRuleId, checkCode } from "../rules";
 import { envelopeFrom } from "../envelope";
-import { envFor } from "../tenant";
+import { envFor } from "../shards";
 import { limitsFor } from "../bodies";
 import { maybeRunMaintenance } from "../maintenance";
 import { allowanceSpent, markSpent } from "../allowance";
@@ -118,7 +118,7 @@ const receive = async (c: Ctx) => {
   const inbox = await getInboxBySlug(c.env, c.req.param("slug") ?? "");
   if (!inbox) return reply(c, { status: 404, code: "not_found", message: "Form not found." });
   // Whatever happens next (storing, relaying) happens on behalf of the inbox's owner.
-  const env = envFor(c.env, inbox._owner);
+  const env = await envFor(c.env, inbox._owner);
   /** With accounts: whether the owner's allowance has room to keep one more. */
   const room = (kind: "message" | "spam") => (env.TENANT && env.EXTENSION ? env.EXTENSION.allowance(env, env.TENANT, kind, (work) => c.executionCtx.waitUntil(work)) : Promise.resolve(true));
   if (env.TENANT && (await env.EXTENSION?.readOnly?.(env, env.TENANT))) return reply(c, { status: 410, code: "inbox_closed", message: "This inbox no longer takes messages." });

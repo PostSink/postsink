@@ -42,6 +42,7 @@ export const MIGRATIONS: { version: number; run: (db: D1Database) => Promise<voi
   { version: 20, run: addTrash },
   { version: 21, run: addHeldMessages },
   { version: 22, run: addBrowserPush },
+  { version: 23, run: addShardMap },
 ];
 
 const VERSION_KEY = "schema_version";
@@ -517,6 +518,27 @@ export async function addBrowserPush(db: D1Database): Promise<void> {
   ]);
 }
 
+/**
+ * Version 23: the shard map (shards.ts). Only the main database's copy is ever read or written; on a shard, and without an
+ * extension, the two tables stay empty. Nothing existing is touched.
+ */
+export async function addShardMap(db: D1Database): Promise<void> {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS shard_accounts (
+      account_id  TEXT PRIMARY KEY,
+      shard       TEXT NOT NULL,                 -- where its requests go now: 'main' or a SHARD_* binding's name
+      phase       TEXT NOT NULL DEFAULT 'home',  -- 'home', or how far a move has got (shard-move.ts)
+      other_shard TEXT,                          -- while moving: where to; once switched over: where from
+      phase_at    INTEGER NOT NULL,
+      progress    TEXT NOT NULL DEFAULT '',      -- how far the copy or the clean-up has got (JSON)
+      updated_at  INTEGER NOT NULL
+    )`),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_shard_accounts_moving ON shard_accounts(phase_at) WHERE phase <> 'home'"),
+    db.prepare("CREATE TABLE IF NOT EXISTS shard_inboxes (slug TEXT PRIMARY KEY, account_id TEXT NOT NULL)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_shard_inboxes_account ON shard_inboxes(account_id)"),
+  ]);
+}
+
 export async function migrate(db: D1Database, migrations = MIGRATIONS, versionKey = VERSION_KEY): Promise<void> {
   let version = await currentVersion(db, versionKey);
   for (const m of migrations) {
@@ -532,13 +554,17 @@ export async function migrate(db: D1Database, migrations = MIGRATIONS, versionKe
   }
 }
 
-/** Core's tables, then the extension's, which have a version number of their own. */
+/** Core's tables, then the extension's, which have a version number of their own and live only in the main database. */
 async function migrateAll(env: Env): Promise<void> {
   await migrate(env.DB);
-  if (env.EXTENSION?.migrations) await migrate(env.DB, env.EXTENSION.migrations, "extension_schema_version");
+  const main = !env.MAIN_DB || env.MAIN_DB === env.DB;
+  if (main && env.EXTENSION?.migrations) await migrate(env.DB, env.EXTENSION.migrations, "extension_schema_version");
 }
 
-/** Idempotent and memoised per database binding, so only the first request in an isolate pays for the check. */
+/**
+ * Idempotent and memoised per database binding, so only the first request in an isolate pays for the check. With `DB` pointed
+ * at a shard (shards.ts), that shard gets core's tables only.
+ */
 export function ensureSchema(env: Env): Promise<void> {
   let p = pending.get(env.DB);
   if (!p) {

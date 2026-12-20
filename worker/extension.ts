@@ -103,6 +103,8 @@ export interface Extension {
   page?(request: Request, env: Env): Promise<Response>;
   /** How many due retries one cron run may take. */
   retriesPerRun?: number;
+  /** How many rows a cron run copies or deletes when an account moves between shards (shard-move.ts). Each is a query. */
+  moveRowsPerRun?: number;
   /** Tells the account (`env.TENANT`) about something, for example on a phone. Runs after the sender is answered. */
   notify?(env: Env, happened: Happened): Promise<void>;
 }

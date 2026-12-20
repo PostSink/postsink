@@ -81,7 +81,7 @@ describe("existing senders start out tested", () => {
   it("runs as part of the schema, and does nothing on a database that has sent nothing", async () => {
     const { d1, raw } = sqliteD1();
     await migrate(d1);
-    expect(raw.prepare("SELECT value FROM settings WHERE key = 'schema_version'").get()).toEqual({ value: "22" });
+    expect(raw.prepare("SELECT value FROM settings WHERE key = 'schema_version'").get()).toEqual({ value: "23" });
     expect(raw.prepare("SELECT count(*) AS n FROM settings WHERE key LIKE '%sender_tests'").get()).toEqual({ n: 0 });
   });
 });

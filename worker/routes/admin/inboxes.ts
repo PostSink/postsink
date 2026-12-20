@@ -1,6 +1,7 @@
 // Inboxes, and the chat, push and webhook relays (destinations) on them.
 
 import { parseRules } from "../../match";
+import { claimAddress, releaseAddress } from "../../shards";
 import { DESTINATION_TYPES, MAX_DESTINATIONS_PER_INBOX, deliverRow, noticeFrom, parseDestinationConfig, rowToDestination, sealConfig, type DestinationRow } from "../../destinations";
 import { Hono } from "hono";
 import type { Env } from "../../env";
@@ -54,6 +55,8 @@ inboxes.post("/inboxes", async (c) => {
   if (blocked) return blocked;
   const id = uuid();
   const now = Date.now();
+  // With shards, the address is put in the map first, so a post to it finds this account's shard (shards.ts).
+  await claimAddress(c.env, input.slug);
   // receiver_email / sender_domain / verified_at are legacy NOT NULL columns of the `mappings` table; see schema.ts.
   await c.env.DB.prepare(
     `INSERT INTO mappings (id, slug, name, description, status, mode, kind, sender_email, sender_name, sender_domain, receiver_email, subject_template,
@@ -133,6 +136,7 @@ inboxes.delete("/inboxes/:id", async (c) => {
     c.env.DB.prepare(`DELETE FROM inbox_rules WHERE inbox_id = ? AND ${theirs("inbox_id").sql}`).bind(id, ...theirs("inbox_id").args),
     c.env.DB.prepare(`DELETE FROM mappings WHERE id = ? AND ${mine.sql}`).bind(id, ...mine.args),
   ]);
+  await releaseAddress(c.env, inbox.slug);
   return c.json({ ok: true });
 });
 

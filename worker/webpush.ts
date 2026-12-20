@@ -94,14 +94,16 @@ async function ownVapid(env: Env): Promise<Vapid | null> {
 export async function vapidKey(env: Env): Promise<Vapid> {
   const own = await ownVapid(env);
   if (own) return own;
-  const read = () => env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(VAPID_KEY).first<{ value: string }>();
+  // One key for the deployment, in the main database whichever shard the account is on (shards.ts).
+  const db = env.MAIN_DB ?? env.DB;
+  const read = () => db.prepare("SELECT value FROM settings WHERE key = ?").bind(VAPID_KEY).first<{ value: string }>();
   const stored = await read();
   const opened = stored && (await openVapid(env, stored.value));
   if (opened) return opened;
   const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
   const sealed = await seal(env, JSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey)), VAPID_KEY);
-  if (stored) await env.DB.prepare("UPDATE settings SET value = ?, updated_at = ? WHERE key = ? AND value = ?").bind(sealed, Date.now(), VAPID_KEY, stored.value).run();
-  else await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(VAPID_KEY, sealed, Date.now()).run();
+  if (stored) await db.prepare("UPDATE settings SET value = ?, updated_at = ? WHERE key = ? AND value = ?").bind(sealed, Date.now(), VAPID_KEY, stored.value).run();
+  else await db.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(VAPID_KEY, sealed, Date.now()).run();
   const now = await read();
   const key = now && (await openVapid(env, now.value));
   if (!key) throw new Error("The push key couldn't be kept");
