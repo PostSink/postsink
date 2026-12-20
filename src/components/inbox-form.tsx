@@ -73,7 +73,7 @@ export function ModeField({ d, set }: SectionProps) {
       <Field>
         <FieldLabel>Where will messages come from?</FieldLabel>
         <RadioGroup value={d.mode} onValueChange={(v) => set({
-          mode: v as InboxMode, rate_limit_max: v === "server" ? "60" : "5",
+          mode: v as InboxMode, rate_limit_max: v === "server" ? "60" : "5", daily_limit: v === "server" ? "0" : "200",
           // A form needs to be filled in properly; a webhook sends whatever shape it has.
           filters: { ...d.filters, requiredFields: v === "server" ? [] : ["email", "message"] },
         })} className="grid gap-3 sm:grid-cols-2">

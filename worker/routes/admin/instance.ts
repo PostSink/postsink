@@ -7,7 +7,7 @@ import { VERSION } from "../../env";
 import { adminPassword, authState } from "../../auth";
 import { ownedBy } from "../../inboxes";
 import { DESTINATION_TYPES } from "../../destinations";
-import { getDefaultRetention, setDefaultRetention, getUseR2, setUseR2 } from "../../settings";
+import { getDefaultRetention, getSavedRetention, setDefaultRetention, getUseR2, setUseR2 } from "../../settings";
 import { providerConfigured } from "../../sender-setup";
 import { resendStatus } from "../../resend-api";
 import { limitsFor } from "../../bodies";
@@ -25,13 +25,14 @@ instance.get("/instance", async (c) => {
   const readOnly = env.TENANT === undefined ? null : await env.EXTENSION?.readOnly?.(env, env.TENANT);
   const refused: Record<string, string> = {};
   if (env.TENANT !== undefined && env.EXTENSION?.refusal) {
-    for (const feature of ["signing", "email", ...DESTINATION_TYPES.map((t) => `relay:${t}` as const)] as const) {
+    for (const feature of ["signing", "replay", "email", ...DESTINATION_TYPES.map((t) => `relay:${t}` as const)] as const) {
       const why = await env.EXTENSION.refusal(env, env.TENANT, feature);
       if (why) refused[feature] = why;
     }
   }
   // One owner chooses whether to use R2. An account gets it, or not, with its limits.
-  const storage = { r2_available: !!env.BUCKET && env.TENANT === undefined, r2_enabled: env.TENANT === undefined && (await getUseR2(env)), max_message_bytes: (await limitsFor(env)).maxBytes };
+  const sizes = await limitsFor(env);
+  const storage = { r2_available: !!env.BUCKET && env.TENANT === undefined, r2_enabled: env.TENANT === undefined && (await getUseR2(env)), max_message_bytes: sizes.maxBytes, max_signed_bytes: sizes.signedBytes };
   const info: InstanceInfo = {
     storage,
     auth_mode: mode === "setup" ? "password" : mode,
@@ -43,7 +44,8 @@ instance.get("/instance", async (c) => {
     base_url: new URL(c.req.url).origin,
     sign_out_everywhere: mode === "password" || (mode === "accounts" && !!env.EXTENSION?.signOutEverywhere),
     post_base: env.INGEST_HOST ? `https://${env.INGEST_HOST.toLowerCase()}` : `${new URL(c.req.url).origin}/v1/in`,
-    default_retention_days: usage?.retention_limit_days ? Math.min(usage.retention_limit_days, (await getDefaultRetention(env)) || usage.retention_limit_days) : await getDefaultRetention(env),
+    // With a plan, nothing saved (or 0, forever) means the plan's own retention, which is what its purge keeps.
+    default_retention_days: usage?.retention_limit_days ? Math.min(usage.retention_limit_days, (await getSavedRetention(env)) || usage.retention_limit_days) : await getDefaultRetention(env),
     email: { managed: !!env.EXTENSION?.email, ...(env.EXTENSION?.email?.from ? { from: env.EXTENSION.email.from(env) } : {}) },
     cloudflare: { configured: !env.EXTENSION && (await providerConfigured(env, "cloudflare")) },
     resend: await resendStatus(env),

@@ -29,6 +29,14 @@ export async function getDefaultRetention(env: Env): Promise<number> {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_RETENTION;
 }
 
+/** The default the dashboard has saved, or null if none has been: with accounts, an unset default means the plan's own. */
+export async function getSavedRetention(env: Env): Promise<number | null> {
+  const stored = await getSetting(env, settingKey(env, RETENTION_KEY));
+  if (stored === null || stored.trim() === "") return null;
+  const n = Number(stored);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
+
 export async function setDefaultRetention(env: Env, days: number): Promise<void> {
   await setSetting(env, settingKey(env, RETENTION_KEY), String(days));
 }

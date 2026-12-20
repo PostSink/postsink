@@ -257,7 +257,7 @@ function Defaults({ instance }: { instance: InstanceInfo }) {
         </PanelTable>
       </Panel>
       {instance.auth_mode !== "accounts" && <StorageCard storage={instance.storage} />}
-      <p className="text-muted-foreground">Spam filters, keys and relays to Discord, Slack, Telegram or your own server are set on each inbox.</p>
+      <p className="text-muted-foreground">Spam filters, keys and relays to Discord, Slack, Telegram, ntfy or your own server are set on each inbox.</p>
     </>
   );
 }
