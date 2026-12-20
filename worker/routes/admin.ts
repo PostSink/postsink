@@ -17,6 +17,7 @@ import { rulesRoutes } from "./admin/rules";
 import { keys } from "./admin/keys";
 import { messages } from "./admin/messages";
 import { analytics } from "./admin/analytics";
+import { tour } from "./admin/tour";
 
 export const admin = new Hono<{ Bindings: Env }>();
 
@@ -51,4 +52,4 @@ admin.use("/messages/:id/*", async (c, next) => {
   await next();
 });
 
-for (const area of [password, instance, emailRoutes, resendRoutes, inboxes, addresses, rulesRoutes, keys, messages, analytics]) admin.route("/", area);
+for (const area of [password, instance, emailRoutes, resendRoutes, inboxes, addresses, rulesRoutes, keys, messages, analytics, tour]) admin.route("/", area);

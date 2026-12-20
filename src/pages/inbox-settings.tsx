@@ -14,6 +14,7 @@ import { RulesTab } from "@/components/inbox/rules-tab";
 import { RelaysTab } from "@/components/inbox/relays-tab";
 import { SettingsTab } from "@/components/inbox/settings-tab";
 import { targetsOf } from "@/components/inbox/targets";
+import { useGuide } from "@/components/tour";
 import { draftToBody, inboxToDraft, type Draft } from "@/components/inbox-form";
 import { api, MAIL_KEYS, useApiMutation, useInbox, useInstance, useRules } from "@/lib/api";
 import { kindMeta } from "@/lib/kinds";
@@ -51,6 +52,7 @@ export default function InboxSettings() {
   const remove = useApiMutation(() => api(`/inboxes/${id}`, { method: "DELETE" }), refresh);
 
   const m = data?.inbox;
+  useGuide("inbox", !!m);
   if (isLoading || !m) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-96" /></div>;
 
   const saved = inboxToDraft(m);
@@ -83,16 +85,16 @@ export default function InboxSettings() {
         title={<span className="flex flex-wrap items-center gap-2.5">{m.name}
           <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium tracking-normal"><span className={cn("size-[7px] rounded-full", m.status === "active" ? "bg-ok" : "bg-muted-foreground")} />{m.status === "active" ? "Active" : "Paused"}</span></span>}
         description={`${kindMeta(m.kind).title} inbox, receiving from ${m.mode === "browser" ? "the browser" : "services"}`}
-        actions={<div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
+        actions={<div data-tour="inbox-actions" className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
           <Button variant="ghost" className={quiet} onClick={toggleStatus} disabled={patch.isPending}>{m.status === "active" ? "Pause" : "Resume"}</Button>
           <Button asChild variant="outline" className={cn(settingsButton, "max-sm:px-1.5")}><Link to={`/mail/inbox/${id}`}>Open inbox</Link></Button>
         </div>}
       />
 
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} className="gap-5">
-        <TabsList variant="line" className="h-11! w-full justify-start overflow-x-auto overflow-y-hidden border-b p-0">
+        <TabsList variant="line" data-tour="inbox-tabs" className="h-11! w-full justify-start overflow-x-auto overflow-y-hidden border-b p-0">
           {TABS.map(([v, label]) => (
-            <TabsTrigger key={v} value={v} className="h-11! flex-none gap-2 px-3.5 after:bg-primary max-sm:flex-auto max-sm:gap-1.5 max-sm:px-1.5 group-data-horizontal/tabs:after:bottom-0 data-active:font-semibold">
+            <TabsTrigger key={v} value={v} data-tour={`tab-${v}`} className="h-11! flex-none gap-2 px-3.5 after:bg-primary max-sm:flex-auto max-sm:gap-1.5 max-sm:px-1.5 group-data-horizontal/tabs:after:bottom-0 data-active:font-semibold">
               {label}
               {counts[v] > 0 && <span className="min-w-5 rounded-full bg-muted px-1.5 text-xs font-medium text-muted-foreground">{counts[v]}</span>}
             </TabsTrigger>

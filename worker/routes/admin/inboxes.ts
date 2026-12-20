@@ -15,6 +15,7 @@ import { emailTargetId } from "../../../shared/targets";
 import { destinationRows } from "../../relays";
 import { sealTurnstile } from "../../secret-box";
 import { err, notIncluded, checkForwarding, createKey, tooManyTests } from "./shared";
+import { startTourOnce } from "../../tour";
 
 export const inboxes = new Hono<{ Bindings: Env }>();
 
@@ -44,11 +45,11 @@ inboxes.post("/inboxes", async (c) => {
     if (e instanceof ValidationError) return err(c, 400, "validation", e.message, e.field);
     throw e;
   }
+  const mine = ownedBy(c.env);
+  const have = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM mappings WHERE ${mine.sql}`).bind(...mine.args).first<{ n: number }>())?.n ?? 0;
   if (c.env.TENANT !== undefined && c.env.EXTENSION) {
     const plan = await c.env.EXTENSION.limits(c.env, c.env.TENANT);
-    const mine = ownedBy(c.env);
-    const have = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM mappings WHERE ${mine.sql}`).bind(...mine.args).first<{ n: number }>();
-    if ((have?.n ?? 0) >= plan.inboxes) return err(c, 403, "plan_limit", `Your plan allows ${plan.inboxes} inboxes. Delete one you don't use to make another.`);
+    if (have >= plan.inboxes) return err(c, 403, "plan_limit", `Your plan allows ${plan.inboxes} inboxes. Delete one you don't use to make another.`);
   }
   input = await withDefaultEmail(c.env, input);
   const blocked = await checkForwarding(c, input);
@@ -77,6 +78,8 @@ inboxes.post("/inboxes", async (c) => {
   await saveFilterRules(c.env.DB, [{ id, mode: input.mode, replyToField: input.reply_to_field, filters: input.filters }]);
   let api_key: string | null = null;
   if (input.mode === "server") api_key = await createKey(c.env, id, "Default key");
+  // The first inbox is where the dashboard's guided tour starts.
+  if (have === 0) await startTourOnce(c.env);
   const inbox = (await getInboxById(c.env, id))!;
   return c.json({ ok: true, inbox: publicInbox(inbox), api_key }, 201);
 });

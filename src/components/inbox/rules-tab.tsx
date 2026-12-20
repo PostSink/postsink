@@ -8,6 +8,7 @@ import { Segmented } from "@/components/segmented";
 import { About, choiceTile, headRow, Panel, phoneSwitch, Row, settingsButton } from "@/components/settings-panel";
 import { AccessRule } from "@/components/inbox/access-rule";
 import { blankRule, draftOf, RuleDrawer, type RuleDraft } from "@/components/inbox/rule-drawer";
+import { useGuide } from "@/components/tour";
 import type { Target } from "@/components/inbox/targets";
 import { api, useApiMutation } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -78,7 +79,7 @@ function StagePicker({ stage, onChange }: { stage: RuleStage; onChange: (stage: 
   const at = STAGES.findIndex((s) => s.value === stage);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label="Rule stage" className="flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:border-primary sm:hidden">
+      <DropdownMenuTrigger aria-label="Rule stage" data-tour="rule-stages" className="flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:border-primary sm:hidden">
         <span className={badge(true)}>{at + 1}</span>
         <StageName stage={STAGES[at]} />
         <ChevronDown className="ml-auto size-[18px] shrink-0" aria-hidden />
@@ -106,6 +107,7 @@ export function RulesTab({ inbox, rules, targets, onRelays }: { inbox: Inbox; ru
   const [draft, setDraft] = useState<RuleDraft | null>(null);
   const info = STAGES.find((s) => s.value === stage)!;
   const mine = rules.filter((r) => r.stage === stage);
+  useGuide("rules");
   const usual = targets.filter((t) => t.enabled && t.mode === "all").map((t) => t.name).join(", ");
 
   const keys = [["rules", inbox.id], ["inbox", inbox.id]];
@@ -123,7 +125,7 @@ export function RulesTab({ inbox, rules, targets, onRelays }: { inbox: Inbox; ru
   return (
     <>
       <StagePicker stage={stage} onChange={setStage} />
-      <div className="grid gap-2.5 max-sm:hidden sm:grid-cols-2 xl:grid-cols-4" role="tablist" aria-label="Rule stages, in the order they run">
+      <div data-tour="rule-stages" className="grid gap-2.5 max-sm:hidden sm:grid-cols-2 xl:grid-cols-4" role="tablist" aria-label="Rule stages, in the order they run">
         {STAGES.map((s, i) => (
           <button key={s.value} type="button" role="tab" aria-selected={stage === s.value} onClick={() => setStage(s.value)} className={cn(choiceTile(stage === s.value), "flex items-start gap-3 px-4 py-3.5")}>
             <span className={badge(stage === s.value)}>{i + 1}</span>
@@ -133,9 +135,9 @@ export function RulesTab({ inbox, rules, targets, onRelays }: { inbox: Inbox; ru
       </div>
 
       <Panel key={stage}>
-        <Row className={headRow}>
+        <Row className={headRow} data-tour="rule-stage-help">
           <About heading title={info.title} className="flex-[1_1_20rem]">{info.help}</About>
-          <Button className={settingsButton} onClick={() => setDraft(blankRule(stage))}>Add rule</Button>
+          <Button className={settingsButton} data-tour="add-rule" onClick={() => setDraft(blankRule(stage))}>Add rule</Button>
         </Row>
         {stage === "drop" && (
           <Row className="gap-y-1 bg-destructive/6 py-3">
@@ -148,7 +150,7 @@ export function RulesTab({ inbox, rules, targets, onRelays }: { inbox: Inbox; ru
         {mine.map((r, i) => {
           const action = actionOf(r, targets);
           return (
-            <div key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3.5 pr-4 pl-3 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_auto] max-sm:gap-x-2 max-sm:gap-y-3 max-sm:pl-4">
+            <div key={r.id} data-tour={i === 0 ? "rule-row" : undefined} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3.5 pr-4 pl-3 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_auto] max-sm:gap-x-2 max-sm:gap-y-3 max-sm:pl-4">
               <div className="flex min-w-0 flex-[1_1_20rem] items-center gap-3 max-sm:contents">
                 {stage === "relay" ? <span className="w-2 max-sm:hidden" /> : (
                   <div className="flex shrink-0 flex-col max-sm:col-start-2 max-sm:row-start-2 max-sm:flex-row max-sm:divide-x max-sm:overflow-hidden max-sm:rounded-[10px] max-sm:border">
@@ -198,7 +200,7 @@ export function RulesTab({ inbox, rules, targets, onRelays }: { inbox: Inbox; ru
       </Panel>
 
       {stage !== "relay" && (
-        <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2">
+        <div data-tour="rule-presets" className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2">
           <span className="text-muted-foreground max-sm:col-span-2">Start from</span>
           {presets(inbox, stage).map(([name, conditions, message = ""]) => <Button key={name} variant="outline" className={cn(settingsButton, "max-sm:h-auto max-sm:min-h-11 max-sm:px-2 max-sm:whitespace-normal max-sm:even:last:col-span-2")} onClick={() => setDraft(blankRule(stage, { name, conditions, message }))}>{name}</Button>)}
         </div>

@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { TopBar } from "@/components/top-bar";
+import { TourProvider } from "@/components/tour";
 import { refreshSubscription } from "@/lib/push";
 import { useInstance } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ export function AppShell() {
   );
   return (
     <SidebarProvider defaultOpen={sidebarOpen()} style={{ "--sidebar-width": "15.5rem", "--sidebar-width-icon": "4.3125rem" } as React.CSSProperties}>
+      <TourProvider>
       <AppSidebar />
       <SidebarInset className={cn("min-w-0", mail && "h-svh overflow-hidden")}>
         <TopBar />
@@ -41,6 +43,7 @@ export function AppShell() {
           : bare ? <div className="flex min-w-0 flex-1 flex-col">{page}</div>
           : <div className="mx-auto w-full max-w-[1500px] flex-1 space-y-5 p-4 md:p-7">{page}</div>}
       </SidebarInset>
+      </TourProvider>
     </SidebarProvider>
   );
 }

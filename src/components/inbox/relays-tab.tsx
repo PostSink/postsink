@@ -9,6 +9,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { About, headRow, Panel, phoneSwitch, Row, settingsButton, settingsField } from "@/components/settings-panel";
 import { columns, Labelled } from "@/components/inbox/settings-tab";
 import { AddRelay } from "@/components/inbox/add-relay";
+import { useGuide } from "@/components/tour";
 import { providerName, SenderFields, useConnected } from "@/components/inbox/sender-fields";
 import type { Target } from "@/components/inbox/targets";
 import { inboxToDraft, senderEmail, type Draft } from "@/components/inbox-form";
@@ -22,16 +23,17 @@ const MARKS = { email: "@", discord: "D", slack: "S", telegram: "T", ntfy: "n", 
 export function RelaysTab({ inbox, targets, rules, d, set }: { inbox: Inbox; targets: Target[]; rules: Rule[]; d: Draft; set: (patch: Partial<Draft>) => void }) {
   const [adding, setAdding] = useState(false);
   const emails = targets.filter((t) => t.type === "email").length;
+  useGuide("relays");
   return (
     <>
       <FromPanel inbox={inbox} d={d} set={set} />
-      <Panel>
+      <Panel data-tour="relay-list">
         <Row className={headRow}>
           <About heading title="Where messages are sent" className="flex-[1_1_20rem]">The relays this inbox has. Which messages go to which relay is set by relay rules, under Rules.</About>
-          <Button className={settingsButton} onClick={() => setAdding(true)}>Add relay</Button>
+          <Button className={settingsButton} data-tour="add-relay" onClick={() => setAdding(true)}>Add relay</Button>
         </Row>
         {!targets.length && <Row className="text-muted-foreground">No relays yet. Messages stay in this inbox.</Row>}
-        {targets.map((t) => <TargetRow key={t.id} inbox={inbox} target={t} named={rules.filter((r) => (r.action.type === "route_to" || r.action.type === "suppress") && r.action.target_ids.includes(t.id)).length} />)}
+        {targets.map((t, i) => <TargetRow key={t.id} first={i === 0} inbox={inbox} target={t} named={rules.filter((r) => (r.action.type === "route_to" || r.action.type === "suppress") && r.action.target_ids.includes(t.id)).length} />)}
       </Panel>
       <p className="text-[13px] text-muted-foreground">Dropped, spam and archived messages are never relayed. A failed relay is retried at once, after 5 minutes and after 30 more.</p>
       {adding && <AddRelay inbox={inbox} emails={emails} destinations={targets.length - emails} onClose={() => setAdding(false)} />}
@@ -40,7 +42,7 @@ export function RelaysTab({ inbox, targets, rules, d, set }: { inbox: Inbox; tar
 }
 
 /** One relay. Everything here saves as it is changed. */
-function TargetRow({ inbox, target: t, named }: { inbox: Inbox; target: Target; named: number }) {
+function TargetRow({ inbox, target: t, named, first }: { inbox: Inbox; target: Target; named: number; first: boolean }) {
   const [confirm, setConfirm] = useState(false);
   const [tested, setTested] = useState(false);
   /** On a phone, Test and Remove wait behind a "more" button. */
@@ -64,7 +66,7 @@ function TargetRow({ inbox, target: t, named }: { inbox: Inbox; target: Target; 
   const conditions = d ? d.rules.length : inbox.forward_rules.length;
 
   return (
-    <Row className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-3 max-sm:px-4 max-sm:py-4">
+    <Row data-tour={first ? "relay-row" : undefined} className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-3 max-sm:px-4 max-sm:py-4">
       <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-3">
         <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-muted font-semibold">{MARKS[t.type]}</span>
         <div className="min-w-0">
@@ -112,7 +114,7 @@ function FromPanel({ inbox, d, set }: { inbox: Inbox; d: Draft; set: (patch: Par
   const instance = useInstance().data?.instance;
   if (instance?.refused?.email) return null;
   return (
-    <Panel>
+    <Panel data-tour="relay-from">
       {instance?.email.managed
         ? (
           <Row>

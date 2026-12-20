@@ -8,6 +8,7 @@ import { choiceTile, settingsButton, settingsField } from "@/components/settings
 import { ConfigureProvider } from "@/components/configure-provider";
 import { Drawer, drawerActions } from "@/components/inbox/drawer";
 import { SenderFields } from "@/components/inbox/sender-fields";
+import { useGuide } from "@/components/tour";
 import { inboxToDraft, senderEmail } from "@/components/inbox-form";
 import { api, ApiError, MAIL_KEYS, useApiMutation, useEmailChoices, useInstance } from "@/lib/api";
 import { useUiExtension } from "@/lib/extension";
@@ -38,6 +39,7 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
   const [name, setName] = useState("");
   const [sender, setSender] = useState(() => inboxToDraft(inbox));
   const [problem, setProblem] = useState<Problem | null>(null);
+  useGuide("add-relay");
 
   const keys = [["inbox", inbox.id], ["destinations"], ...MAIL_KEYS];
   const create = useApiMutation(() => type === "email"
@@ -80,10 +82,10 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
     <Drawer open onClose={onClose} title="Add a relay"
       footer={<div className={cn(drawerActions, "ml-auto")}>
         <Button variant="outline" className={settingsButton} onClick={onClose}>Cancel</Button>
-        <Button type="submit" form="add-relay" className={settingsButton} disabled={!filled || full || create.isPending}>{create.isPending && <Loader2 className="animate-spin" />}Add relay</Button>
+        <Button type="submit" form="add-relay" data-tour="relay-submit" className={settingsButton} disabled={!filled || full || create.isPending}>{create.isPending && <Loader2 className="animate-spin" />}Add relay</Button>
       </div>}>
       <form id="add-relay" onSubmit={submit} className="flex flex-col gap-6">
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" role="group" aria-label="Type">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" role="group" aria-label="Type" data-tour="relay-types">
           {TYPES.map(([id, title, hint]) => {
             const off = !!refusedFor(id);
             return (
@@ -141,7 +143,7 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
           </div>
         )}
 
-        <p className="text-[13px] text-muted-foreground">A new relay receives nothing until a relay rule sends messages to it. Add one under <Link className="underline underline-offset-2" to={`?tab=rules`} onClick={onClose}>Rules</Link>.</p>
+        <p className="text-[13px] text-muted-foreground" data-tour="relay-rule-note">A new relay receives nothing until a relay rule sends messages to it. Add one under <Link className="underline underline-offset-2" to={`?tab=rules`} onClick={onClose}>Rules</Link>.</p>
 
         {full && <p className="text-[13px] text-muted-foreground">{type === "email" ? "10 addresses is the most per inbox." : "5 chat, push and webhook relays is the most per inbox."}</p>}
         {shown && <p className="text-[13px] text-destructive" role="alert">{shown.message}</p>}
