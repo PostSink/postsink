@@ -206,7 +206,7 @@ const receive = async (c: Ctx) => {
     // A read key can list messages but never add them, and each kind of key works in one place only: header keys never go in a URL.
     const wanted = found.via === "header" ? "send" : "hook";
     if (row.scope !== wanted) {
-      return reply(c, { status: 403, code: "wrong_key_scope", message: row.scope === "read" ? "This is a read key. Use a send key to post messages." : found.via === "header" ? "This key is meant for a URL. Send a send key in the Authorization header." : "Only a URL key can be used in the address. Create one under Connect → Secret keys." });
+      return reply(c, { status: 403, code: "wrong_key_scope", message: row.scope === "read" ? "This is a read key. Use a send key to post messages." : found.via === "header" ? "This key is meant for a URL. Send a send key in the Authorization header." : "Only a URL key can be used in the address. Make one in the inbox's Connect tab, under Only a URL." });
     }
     const seen = keySeen(env, row);
     if (seen) c.executionCtx.waitUntil(seen.run());

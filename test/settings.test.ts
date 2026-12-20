@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getDefaultRetention, setDefaultRetention } from "../worker/settings";
+import { getDefaultRetention, getSavedRetention, setDefaultRetention } from "../worker/settings";
 import type { Env } from "../worker/env";
 
 function fakeEnv(extra: Partial<Env> = {}): Env {
@@ -30,6 +30,15 @@ describe("default retention", () => {
     expect(await getDefaultRetention(env)).toBe(7);
     await setDefaultRetention(env, 0);
     expect(await getDefaultRetention(env)).toBe(0);
+  });
+
+  it("knows when nothing was saved, whatever the env var says", async () => {
+    const env = fakeEnv({ DEFAULT_RETENTION_DAYS: "30" });
+    expect(await getSavedRetention(env)).toBeNull();
+    await setDefaultRetention(env, 0);
+    expect(await getSavedRetention(env)).toBe(0);
+    await setDefaultRetention(env, 14);
+    expect(await getSavedRetention(env)).toBe(14);
   });
 
   it("ignores junk env values", async () => {

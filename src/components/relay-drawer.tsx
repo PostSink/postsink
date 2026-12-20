@@ -22,8 +22,9 @@ interface SendResult { name: string; success: boolean; status_code: number | nul
 
 /** Every relay of this message's inbox, how each one went, and a way to send to one of them or all of them now. */
 export function RelayDrawer({ open, onClose, m, inbox, destinations, log }: { open: boolean; onClose: () => void; m: MessageRecord; inbox?: Inbox; destinations: Destination[]; log: DeliveryLog[] }) {
-  const managed = !!useInstance().data?.instance.email.managed;
-  const rows = relaysOf(m, inbox, destinations, log, managed);
+  const instance = useInstance().data?.instance;
+  const managed = !!instance?.email.managed;
+  const rows = relaysOf(m, inbox, destinations, log, managed, instance?.refused?.replay);
   const [busy, setBusy] = useState<string | null>(null);
   // What a relay answered the last time it was sent to from here, kept under it (a plan that leaves a relay out says so here too).
   const [problems, setProblems] = useState<Record<string, string>>({});
@@ -104,7 +105,8 @@ export function RelayDrawer({ open, onClose, m, inbox, destinations, log }: { op
                         </ul>
                       </details>
                     )}
-                    {r.id && (
+                    {r.refused && <p className="mt-2 text-[13px] text-muted-foreground">{r.refused} It is still retried automatically.</p>}
+                    {r.id && !r.refused && (
                       <Button variant="outline" className="mt-3 h-11 w-full" disabled={!r.canSend || inTrash || working} onClick={() => void sendOne(r)}>
                         {busy === r.key ? <Loader2 className="animate-spin" /> : r.state === "paused" ? <PauseCircle /> : <RotateCw />}
                         {r.state === "paused" ? "Paused" : label}

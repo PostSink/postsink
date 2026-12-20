@@ -69,6 +69,18 @@ describe("key scopes", () => {
   });
 });
 
+describe("daily cap", () => {
+  it("is 200 a day on a website form and none on an inbox posted to with a key, unless set", () => {
+    expect(parseInboxInput({ name: "x", mode: "browser", allowed_origins: ["https://a.com"] }).daily_limit).toBe(200);
+    expect(parseInboxInput({ name: "x", mode: "server", kind: "webhook" }).daily_limit).toBe(0);
+    expect(parseInboxInput({ name: "x", mode: "server" }).daily_limit).toBe(0);
+    expect(parseInboxInput({ name: "x", mode: "server", daily_limit: 500 }).daily_limit).toBe(500);
+    // An inbox keeps the cap it has; only a new one gets the default.
+    const existing = { ...parseInboxInput({ name: "x", mode: "server", daily_limit: 200 }), id: "i" } as never;
+    expect(parseInboxInput({ name: "y" }, existing).daily_limit).toBe(200);
+  });
+});
+
 describe("inbox kind", () => {
   it("is only a label: parsing keeps filters and defaults by mode", () => {
     expect(parseInboxInput({ name: "x", mode: "browser", allowed_origins: ["https://a.com"] }).kind).toBe("form");

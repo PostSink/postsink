@@ -22,6 +22,8 @@ export interface RelayRow {
   tries: DeliveryLog[];
   /** Whether it can be sent now, from here. */
   canSend: boolean;
+  /** Why it can't be sent by hand on this plan (webhook replay), when that is so. */
+  refused?: string;
 }
 
 const REASONS: Record<number, string> = {
@@ -34,8 +36,11 @@ export const answer = (l: { success: boolean; status_code: number | null }) =>
 
 const tries = (n: number) => `${n} ${n === 1 ? "try" : "tries"}`;
 
-/** `managed`: email goes out through the service's own relay, so an inbox has no sender address of its own. */
-export function relaysOf(m: MessageRecord, inbox: Inbox | undefined, destinations: Destination[], log: DeliveryLog[], managed = false): RelayRow[] {
+/**
+ * `managed`: email goes out through the service's own relay, so an inbox has no sender address of its own. `replayRefused`: why
+ * the plan doesn't send a webhook again by hand (the replay endpoint refuses it), so those rows offer no button.
+ */
+export function relaysOf(m: MessageRecord, inbox: Inbox | undefined, destinations: Destination[], log: DeliveryLog[], managed = false, replayRefused?: string): RelayRow[] {
   const triesOf = (key: string) => log.filter((l) => (l.target_id ?? "email") === key).reverse();
   const rows: RelayRow[] = [];
   const sendable = m.status === "received" && !m.trashed;
@@ -65,7 +70,8 @@ export function relaysOf(m: MessageRecord, inbox: Inbox | undefined, destination
       : state === "pending" ? "Being sent."
       : state === "paused" ? "Turned off for this inbox."
       : "Not sent yet.";
-    rows.push({ key: d.id, id: d.id, kind: d.type, name: d.name.toLowerCase() === RELAY_NAMES[d.type].toLowerCase() ? d.name : `${RELAY_NAMES[d.type]} · ${d.name}`, to: d.summary, state, line, tries: mine, canSend: sendable && d.enabled });
+    const refused = d.type === "webhook" ? replayRefused : undefined;
+    rows.push({ key: d.id, id: d.id, kind: d.type, name: d.name.toLowerCase() === RELAY_NAMES[d.type].toLowerCase() ? d.name : `${RELAY_NAMES[d.type]} · ${d.name}`, to: d.summary, state, line, tries: mine, canSend: sendable && d.enabled && !refused, ...(refused ? { refused } : {}) });
   }
 
   // A destination that was removed after it got this message still shows what it got.

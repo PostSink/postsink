@@ -60,7 +60,7 @@ describe("without R2, or with it switched off", () => {
     const unbound = await setup({ bound: false });
     expect((await unbound.send(await unbound.inbox(), message(100))).status).toBe(413);
     expect((await unbound.api("/settings", "PUT", { use_r2: true })).body.error.code).toBe("no_bucket");
-    expect((await unbound.api("/instance")).body.instance.storage).toEqual({ r2_available: false, r2_enabled: false, max_message_bytes: 65536 });
+    expect((await unbound.api("/instance")).body.instance.storage).toEqual({ r2_available: false, r2_enabled: false, max_message_bytes: 65536, max_signed_bytes: 256 * 1024 });
 
     const off = await setup({ on: false });
     const inbox = await off.inbox();

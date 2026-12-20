@@ -331,6 +331,18 @@ describe("the extension's limits are kept", () => {
     expect((await alice.api("/instance")).body.instance).toMatchObject({ auth_mode: "accounts", inboxes: 1, usage: { name: "test" }, default_retention_days: 7 });
   });
 
+  it("shows the plan's retention as the default until the account saves its own, as the extension's purge keeps it", async () => {
+    const w = await accounts();
+    w.limits.retentionDays = 120; // longer than core's own 90-day default
+    const alice = w.user("alice-id");
+    const days = async () => (await alice.api("/instance")).body.instance.default_retention_days;
+    expect(await days()).toBe(120);
+    expect((await alice.api("/settings", "PUT", { default_retention_days: 45 })).status).toBe(200);
+    expect(await days()).toBe(45);
+    w.limits.retentionDays = 30; // a smaller plan caps what was saved
+    expect(await days()).toBe(30);
+  });
+
   it("keeps a message the extension holds out of every folder, export and count, and relays nothing", async () => {
     const w = await accounts();
     const alice = w.user("alice-id");
@@ -477,7 +489,7 @@ describe("the extension's limits are kept", () => {
     const inbox = await inboxFor(alice, { filters: { maxFieldLength: 1024 * 1024 } });
     const report = { message: bigText(100) };
     expect((await w.send(inbox.slug, inbox.key, report)).status).toBe(413);
-    expect((await alice.api("/instance")).body.instance.storage).toEqual({ r2_available: false, r2_enabled: false, max_message_bytes: 65536 });
+    expect((await alice.api("/instance")).body.instance.storage).toEqual({ r2_available: false, r2_enabled: false, max_message_bytes: 65536, max_signed_bytes: 256 * 1024 });
     expect((await alice.api("/settings", "PUT", { use_r2: true })).status).toBe(400); // not a switch with accounts
 
     w.limits.messageBytes = 1024 * 1024;
@@ -510,6 +522,8 @@ describe("what an extension's plans leave out, and where it puts bodies", () => 
       await alice.api(`/messages/${id}/replay`, "POST", { target_id: hook }),
     ];
     expect(refused.map((r) => [r.status, r.body.error.code])).toEqual(refused.map(() => [403, "plan_limit"]));
+    // The dashboard is told, so it doesn't offer Retry or Send again on a webhook only to have it refused.
+    expect((await alice.api("/instance")).body.instance.refused).toMatchObject({ replay: "No replay", signing: "No signing" });
     expect(w.net.calls).toEqual([]);
     expect((await alice.api(`/inboxes/${inbox.id}/destinations`, "POST", { type: "discord", config: { url: "https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz_-ABCDEFG" } })).status).toBe(201);
     await w.send(inbox.slug, inbox.key, { note: "still relayed" });

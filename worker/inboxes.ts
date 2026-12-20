@@ -406,7 +406,9 @@ export function parseInboxInput(body: unknown, existing?: InternalInbox, managed
     filters: existing ? existing.filters : normalizeFilters(pick("filters", DEFAULT_FILTERS)),
     rate_limit_max: int(pick("rate_limit_max", existing?.rate_limit_max), "rate_limit_max", 1, 100000, mode === "server" ? 60 : 5),
     rate_limit_window: int(pick("rate_limit_window", existing?.rate_limit_window), "rate_limit_window", 10, 86400, 60),
-    daily_limit: int(pick("daily_limit", existing?.daily_limit), "daily_limit", 0, 1000000, 200),
+    // A website form keeps a daily cap against floods. A keyed sender (a webhook, a script) has none by default: its key and
+    // flood limit already say who may post, and a busy GitHub or Stripe hook would otherwise be turned away mid-day.
+    daily_limit: int(pick("daily_limit", existing?.daily_limit), "daily_limit", 0, 1000000, mode === "server" ? 0 : 200),
     retention_days,
   };
 }

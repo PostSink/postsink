@@ -18,10 +18,10 @@ export const kindMeta = (k: InboxKind | undefined) => KINDS.find((x) => x.value 
 export function kindPreset(kind: InboxKind): Partial<Draft> {
   switch (kind) {
     case "form":
-      return { kind, mode: "browser", rate_limit_max: "5", honeypot_field: "website", reply_to_field: "email", filters: { ...DEFAULT_FILTERS, requiredFields: ["email", "message"] } };
+      return { kind, mode: "browser", rate_limit_max: "5", daily_limit: "200", honeypot_field: "website", reply_to_field: "email", filters: { ...DEFAULT_FILTERS, requiredFields: ["email", "message"] } };
     case "webhook":
-      return { kind, mode: "server", rate_limit_max: "60", honeypot_field: "", reply_to_field: "", filters: { ...DEFAULT_FILTERS, requiredFields: [], maxLinks: null, maxFieldLength: 2 * 1024 * 1024 } };
+      return { kind, mode: "server", rate_limit_max: "60", daily_limit: "0", honeypot_field: "", reply_to_field: "", filters: { ...DEFAULT_FILTERS, requiredFields: [], maxLinks: null, maxFieldLength: 2 * 1024 * 1024 } };
     default:
-      return { kind, mode: "server", rate_limit_max: "60", honeypot_field: "", reply_to_field: "email", filters: { ...DEFAULT_FILTERS, requiredFields: [] } };
+      return { kind, mode: "server", rate_limit_max: "60", daily_limit: "0", honeypot_field: "", reply_to_field: "email", filters: { ...DEFAULT_FILTERS, requiredFields: [] } };
   }
 }

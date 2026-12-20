@@ -223,6 +223,9 @@ describe("URL keys", () => {
     const sendInUrl = await post('{"title":"x"}', {}, "?key=send-key");
     expect(sendInUrl.status).toBe(403);
     expect(await code(sendInUrl)).toBe("wrong_key_scope");
+    // It names the place in the Connect tab where a URL key is made.
+    const again = (await (await post('{"title":"x"}', {}, "?key=send-key")).json()) as { error: { message: string } };
+    expect(again.error.message).toBe("Only a URL key can be used in the address. Make one in the inbox's Connect tab, under Only a URL.");
     expect((await post('{"title":"x"}', { authorization: "Bearer hook-key" })).status).toBe(403);
     expect((await post('{"title":"x"}', {}, "?key=read-key")).status).toBe(403);
     expect(count()).toBe(1);

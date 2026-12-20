@@ -8,7 +8,8 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CopyButton } from "@/components/copy-button";
-import { api, MAIL_KEYS, useApiMutation } from "@/lib/api";
+import { api, MAIL_KEYS, useApiMutation, useInstance } from "@/lib/api";
+import { sizeText } from "@/lib/limits";
 import type { Inbox, SigningScheme } from "@shared/types";
 
 type Scheme = Exclude<SigningScheme, "">;
@@ -26,6 +27,8 @@ const SCHEMES: { value: Scheme; title: string }[] = [
 export function SigningSetup({ inbox, url, secret, onSecret }: { inbox: Inbox; url: string; secret: string | null; onSecret: (s: string | null) => void }) {
   const [scheme, setScheme] = useState<Scheme>("github");
   const [pasted, setPasted] = useState("");
+  // What this instance or account takes signed (worker/bodies.ts): 512 KB in a row, half that with accounts, more with R2.
+  const signedMax = useInstance().data?.instance.storage.max_signed_bytes ?? 512 * 1024;
   const refresh = [["inbox", inbox.id], ...MAIL_KEYS];
   const save = useApiMutation((v: { scheme: string; secret?: string }) => api<{ secret?: string }>(`/inboxes/${inbox.id}/signing`, { method: "PUT", body: v }), refresh);
   const off = useApiMutation(() => api(`/inboxes/${inbox.id}/signing`, { method: "DELETE" }), refresh);
@@ -103,7 +106,7 @@ export function SigningSetup({ inbox, url, secret, onSecret }: { inbox: Inbox; u
           </ul>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Signed payloads up to 512 KB (256 KB on a free cloud account, 1 MB with large messages) are accepted, whatever the length and link limits say, and kept exactly as sent.{(active === "github" || active === "hmac_sha256") && " This signature has no timestamp, so someone who captured a request could send it again."}</p>
+      <p className="text-xs text-muted-foreground">Signed payloads up to {sizeText(signedMax)} are accepted, whatever the length and link limits say, and kept exactly as sent.{(active === "github" || active === "hmac_sha256") && " This signature has no timestamp, so someone who captured a request could send it again."}</p>
       <div className="flex flex-wrap gap-2">
         {active !== "stripe" && <Button variant="outline" size="sm" disabled={save.isPending} onClick={() => void turnOn(active)}>{save.isPending && <Loader2 className="animate-spin" />} Create a new secret</Button>}
         <Button variant="ghost" size="sm" disabled={off.isPending} onClick={async () => { try { await off.mutateAsync(undefined as never); onSecret(null); toast.success("Signed webhooks turned off"); } catch (e) { toast.error((e as Error).message); } }}>Turn off</Button>

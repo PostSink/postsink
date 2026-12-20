@@ -27,10 +27,10 @@ type BulkAction = "read" | "unread" | "delete" | "trash" | "restore" | "spam" | 
 /** What puts a move back, for the Undo on its toast. */
 const UNDO: Partial<Record<BulkAction, BulkAction>> = { trash: "restore", archive: "unarchive", spam: "not_spam" };
 
-/** Where a message's failing relays go, as the replay endpoint names them. */
-const failingTargets = (m: MessageRecord) => [
+/** Where a message's failing relays go, as the replay endpoint names them. `noWebhooks`: the plan doesn't replay a webhook by hand. */
+const failingTargets = (m: MessageRecord, noWebhooks = false) => [
   ...(m.forward_status === "failed" ? ["email"] : []),
-  ...m.deliveries.flatMap((d) => (d.status === "failed" && d.relay_id ? [d.relay_id] : [])),
+  ...m.deliveries.flatMap((d) => (d.status === "failed" && d.relay_id && !(noWebhooks && d.type === "webhook") ? [d.relay_id] : [])),
 ];
 
 /** The whole mail client: a message list on the left, the open message on the right (one at a time on a phone). */
@@ -67,6 +67,7 @@ export default function MailPage() {
   // Emptying Trash asks twice, in the button itself: the first press turns it into the confirmation.
   const [armEmpty, setArmEmpty] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const replayRefused = useInstance().data?.instance.refused?.replay;
   useEffect(() => { setPicked(new Set()); setSelecting(false); setArmEmpty(false); }, [pathname]);
   useEffect(() => { setPicked(new Set()); setSelecting(false); }, [tab]);
 
@@ -142,8 +143,11 @@ export default function MailPage() {
     setRetrying(true);
     let sent = 0;
     const problems: string[] = [];
-    for (const m of messages.filter((x) => picked.has(x.id))) {
-      for (const target_id of failingTargets(m)) {
+    const chosen = messages.filter((x) => picked.has(x.id));
+    // Webhooks the plan won't replay by hand are left to their automatic retries, and said so, rather than tried and refused.
+    const skipped = replayRefused ? chosen.filter((m) => failingTargets(m).length > failingTargets(m, true).length).length : 0;
+    for (const m of chosen) {
+      for (const target_id of failingTargets(m, !!replayRefused)) {
         try {
           const [r] = (await api<{ results: { name: string; success: boolean; error?: string }[] }>(`/messages/${m.id}/replay`, { method: "POST", body: { target_id } })).results;
           if (r.success) sent++; else problems.push(`${r.name}: ${r.error ?? "failed"}`);
@@ -154,7 +158,8 @@ export default function MailPage() {
     clear();
     for (const key of MAIL_KEYS) void qc.invalidateQueries({ queryKey: key });
     if (problems.length) toast.error(`${problems.length} still failing`, { description: problems[0] });
-    else if (sent) toast.success(`${sent} sent`);
+    else if (sent) toast.success(`${sent} sent`, skipped ? { description: `${replayRefused} Webhooks are still retried automatically.` } : undefined);
+    else if (skipped) toast.info(replayRefused!, { description: "Webhooks are still retried automatically." });
     else toast.info("Nothing to retry here. Open the message to send it again.");
   };
   const togglePick = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });

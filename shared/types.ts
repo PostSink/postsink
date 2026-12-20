@@ -286,7 +286,7 @@ export interface InstanceInfo {
   /** With accounts: what else the plan leaves out, each with why ("signing", "relay:slack"). */
   refused?: Record<string, string>;
   /** Where large messages go, and how large one may be. `r2_available`: self-hosted with a bucket bound. */
-  storage: { r2_available: boolean; r2_enabled: boolean; max_message_bytes: number };
+  storage: { r2_available: boolean; r2_enabled: boolean; max_message_bytes: number; max_signed_bytes: number };
   base_url: string;
   /** Whether "Sign out everywhere" can be offered. */
   sign_out_everywhere: boolean;
