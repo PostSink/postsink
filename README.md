@@ -408,11 +408,25 @@ Locally, `send_email` is simulated: nothing is delivered. Wrangler prints each r
 ## Layout
 
 ```
-worker/      Hono Worker: ingest, admin API, auth, rules, relays and retries, accounts, storage, self-migrating schema
+worker/      Hono Worker: ingest, admin API, auth, rules, relays and retries, accounts, shards, storage, self-migrating schema
 src/         React mail client (Vite, Tailwind v4, shadcn/ui, Recharts, TanStack Query)
 shared/      Types shared by both
 migrations/  D1 schema v1 (later versions are in worker/schema.ts: they have to inspect the tables first)
 ```
+
+## Several databases (only with accounts)
+
+PostSink on its own is one owner on one D1 database, and stays that way. A project that builds accounts on top of it (an
+extension, `worker/extension.ts`) can spread those accounts over several D1 databases, because one is capped at 10 GB:
+
+- The `DB` binding is the main database and the first shard, `main`. Each further shard is a D1 binding named `SHARD_<NAME>`
+  in `wrangler.jsonc`. The Worker finds them by name, so adding one is a config change and a deploy, never a code change.
+- All of one account's data lives on one shard. `accountEnv` (`worker/shards.ts`) points `DB` at it for the whole request, and
+  `MAIN_DB` at the main database, which keeps the extension's own tables, the instance secret and the shard map.
+- New accounts go to the shard named by the `shard_open` setting in the main database (the extension calls `placeAccount`).
+- An account can be moved between shards while it keeps working (`worker/shard-move.ts`): its rows are copied in the
+  background, its requests wait a few seconds at the switch-over, and the old shard is cleaned up afterwards.
+- With no `SHARD_*` binding, none of this reads anything: every account is on `main`.
 
 ## Limits worth knowing
 

@@ -6,7 +6,7 @@ import { getSetting, setSetting } from "./settings";
 import { validateNewPassword, verifyPassword } from "./password";
 import type { SessionInfo } from "../shared/types";
 import { VERSION } from "./env";
-import { scopedEnv } from "./tenant";
+import { accountEnv } from "./shards";
 
 const COOKIE = "cmfr_session";
 const SESSION_TTL_S = 60 * 60 * 24 * 7;
@@ -219,6 +219,6 @@ export const requireAdmin: MiddlewareHandler<{ Bindings: Env }> = async (c, next
     }
   }
   // From here on the request is this account's: its data, its connections, none of the operator's.
-  if (account) c.env = scopedEnv(c.env, account.id);
+  if (account) c.env = await accountEnv(c.env, account.id);
   await next();
 };

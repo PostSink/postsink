@@ -86,7 +86,7 @@ describe("migration to inboxes", () => {
   it("builds a fresh database straight to the new shape", async () => {
     const { d1, raw } = sqliteD1();
     await migrate(d1);
-    expect(rows(raw, "SELECT value FROM settings WHERE key = 'schema_version'")[0].value).toBe("22");
+    expect(rows(raw, "SELECT value FROM settings WHERE key = 'schema_version'")[0].value).toBe("23");
     raw.prepare(
       `INSERT INTO mappings (id, slug, name, mode, sender_email, sender_domain, receiver_email, verified_at, created_at, updated_at)
        VALUES ('m1', 's', 'X', 'server', '', '', '', 0, 1, 1)`,

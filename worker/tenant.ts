@@ -1,7 +1,7 @@
 // Several accounts on one deployment (only with an extension, see extension.ts), each with their own inboxes, relays and
 // connections.
 //
-// Isolation rests on one thing: everything done for an account runs with `scopedEnv`. It carries the account's id
+// Isolation rests on one thing: everything done for an account runs with `scopedEnv` (by way of `accountEnv`, shards.ts). It carries the account's id
 // (queries filter on it, settings are keyed by it) and none of the operator's own credentials, so an account's email
 // can only ever go out through the extension's relay (extension.ts), which sendMail (mail.ts) hands it to.
 
@@ -21,5 +21,4 @@ export function scopedEnv(env: Env, accountId: string): Env {
   return scoped;
 }
 
-/** The env to work with on behalf of whoever owns an inbox. */
-export const envFor = (env: Env, ownerId: string): Env => (env.EXTENSION ? scopedEnv(env, ownerId) : env);
+// `accountEnv` and `envFor` (shards.ts) build on this: they also point `DB` at the shard the account lives on.

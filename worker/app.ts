@@ -11,6 +11,8 @@ import { emptyTrash } from "./bodies";
 import { ensureSchema } from "./schema";
 import { plainHttp, withHsts } from "./transport";
 import { pushRoutes } from "./push";
+import { ShardBusyError, ShardMissingError, eachShard } from "./shards";
+import { advanceMoves } from "./shard-move";
 
 export function createApp(extension?: Extension): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
@@ -32,6 +34,9 @@ export function createApp(extension?: Extension): Hono<{ Bindings: Env }> {
   app.get("/v1/health", (c) => c.json({ ok: true }));
   app.notFound((c) => c.json({ ok: false, error: { code: "not_found", message: "Not found" } }, 404));
   app.onError((e, c) => {
+    // An account being switched to another shard for longer than a request waits (shards.ts): rare, and over in seconds.
+    if (e instanceof ShardBusyError) return c.json({ ok: false, error: { code: "moving", message: e.message } }, 503, { "Retry-After": "5" });
+    if (e instanceof ShardMissingError) console.error("shard missing", e.message);
     console.error("unhandled", e);
     return c.json({ ok: false, error: { code: "internal", message: "Internal error" } }, 500);
   });
@@ -86,13 +91,15 @@ export function createWorker(extension?: Extension) {
       if (refused) return refused;
       return withHsts(request, await serve(request, env, ctx));
     },
-    // Every minute: the relay retries that have come due, and (a couple of times a day) the retention clean-up.
+    // Every minute: the relay retries that have come due, and (a couple of times a day) the retention clean-up. With shards, the
+    // retries and R2 clean-up run on each one, and a move between shards takes its next step (shard-move.ts).
     async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
       const mine = extended(env);
       await ensureSchema(mine);
-      ctx.waitUntil(sweepRelays(mine));
+      ctx.waitUntil(eachShard(mine, sweepRelays));
       ctx.waitUntil(maybeRunMaintenance(mine));
-      ctx.waitUntil(emptyTrash(mine));
+      ctx.waitUntil(eachShard(mine, emptyTrash));
+      ctx.waitUntil(advanceMoves(mine).catch((e) => console.error("moving an account between shards failed", e)));
     },
     // The relay queue, if there is one (relay-queue.ts): retries that have come due.
     async queue(batch: MessageBatch<unknown>, env: Env) {

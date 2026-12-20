@@ -9,6 +9,7 @@ import { isValidFieldName } from "./payload";
 import { parseRules, storedRules } from "./match";
 import { SIGNING_SCHEMES } from "./signing";
 import { emailStateSql } from "./relay-state";
+import { accountEnv, mainDb, ownerOfAddress } from "./shards";
 
 /** A row of the `mappings` table (the table behind inboxes; see the naming note in schema.ts). */
 export interface InboxRow {
@@ -145,10 +146,11 @@ const missingByDb = new WeakMap<object, Map<string, number>>();
 const MISSING_FOR_MS = 5 * 60_000;
 const MISSING_KEEP = 5000;
 
-/** Per database binding (as ensureSchema's memo is), so two databases never share one. */
+/** Per main database (as ensureSchema's memo is per binding), so two deployments never share one. */
 function missingIn(env: Env): Map<string, number> {
-  let m = missingByDb.get(env.DB);
-  if (!m) missingByDb.set(env.DB, (m = new Map()));
+  const db = mainDb(env);
+  let m = missingByDb.get(db);
+  if (!m) missingByDb.set(db, (m = new Map()));
   return m;
 }
 
@@ -156,7 +158,10 @@ export async function getInboxBySlug(env: Env, slug: string): Promise<InternalIn
   if (!slug || slug.length > 100) return null;
   const missing = missingIn(env);
   if ((missing.get(slug) ?? 0) > Date.now()) return null;
-  const r = await env.DB.prepare("SELECT * FROM mappings WHERE slug = ?").bind(slug).first<InboxRow>();
+  // With shards, an address made since there were shards says whose it is, and so which shard it is on; any other is on main.
+  const owner = env.TENANT === undefined ? await ownerOfAddress(env, slug) : null;
+  const db = owner === null ? (env.TENANT === undefined ? mainDb(env) : env.DB) : (await accountEnv(env, owner)).DB;
+  const r = await db.prepare("SELECT * FROM mappings WHERE slug = ?").bind(slug).first<InboxRow>();
   if (r) return rowToInbox(r);
   if (missing.size >= MISSING_KEEP) missing.clear();
   missing.set(slug, Date.now() + MISSING_FOR_MS);

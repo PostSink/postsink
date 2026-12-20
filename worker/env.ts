@@ -57,6 +57,14 @@ export interface Env {
   EXTENSION?: Extension;
   /** Set by `scopedEnv`, never configured: the account on whose behalf this request runs (with an extension). */
   TENANT?: string;
+  /**
+   * Set by shards.ts, never configured: the main database (the `DB` binding) when `DB` has been pointed at one of the
+   * account's shard. The extension's own tables, instance-wide settings and the shard map are always read here.
+   */
+  MAIN_DB?: D1Database;
+  /** Set by shards.ts, never configured: the name of the shard `DB` is ("main", or a `SHARD_*` binding's name). */
+  SHARD?: string;
+  // Extra shards are D1 bindings named `SHARD_<NAME>` (shards.ts). They are found by name, so they aren't listed here.
 
   // Vars
   ACCESS_TEAM_DOMAIN?: string;

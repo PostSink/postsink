@@ -61,13 +61,15 @@ let cachedSecret: string | null = null;
 
 export async function getInstanceSecret(env: Env): Promise<string> {
   if (cachedSecret) return cachedSecret;
-  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'instance_secret'").first<{ value: string }>();
+  // Always the main database's: every shard's stored secrets are sealed with the same one (shards.ts).
+  const db = env.MAIN_DB ?? env.DB;
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'instance_secret'").first<{ value: string }>();
   if (row) return (cachedSecret = row.value);
   // INSERT OR IGNORE so concurrent first requests converge on one value.
-  await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('instance_secret', ?, ?)")
+  await db.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('instance_secret', ?, ?)")
     .bind(randomToken(32), Date.now())
     .run();
-  const again = await env.DB.prepare("SELECT value FROM settings WHERE key = 'instance_secret'").first<{ value: string }>();
+  const again = await db.prepare("SELECT value FROM settings WHERE key = 'instance_secret'").first<{ value: string }>();
   return (cachedSecret = again!.value);
 }
 

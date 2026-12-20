@@ -9,10 +9,13 @@
 import type { Env } from "./env";
 import { claimOne } from "./relays";
 import { retryJob } from "./sweep";
+import { homeOf, isSharded, readyShard, MAIN } from "./shards";
 
 export interface RetryNote {
   message_id: string;
   relay_id: string;
+  /** With accounts: whose message it is, so the note goes to the shard the account lives on (shards.ts). Older notes have none. */
+  account?: string;
 }
 
 /** The longest delay a queue takes. */
@@ -26,7 +29,7 @@ const AGAIN_S = 150;
 export async function queueRetry(env: Env, messageId: string, relayId: string, inMs: number): Promise<void> {
   if (!env.RELAY_QUEUE) return;
   try {
-    const note: RetryNote = { message_id: messageId, relay_id: relayId };
+    const note: RetryNote = { message_id: messageId, relay_id: relayId, ...(env.TENANT !== undefined ? { account: env.TENANT } : {}) };
     await env.RELAY_QUEUE.send(note, { delaySeconds: Math.min(MAX_DELAY_S, Math.max(0, Math.ceil(inMs / 1000))) });
   } catch (e) {
     console.error("couldn't queue a retry; the cron will make it", messageId, relayId, e);
@@ -47,8 +50,15 @@ export async function takeRetries(batch: { readonly messages: readonly QueuedMes
   await Promise.all(batch.messages.map(async (msg) => {
     if (!isNote(msg.body)) return msg.ack();
     try {
-      const job = await claimOne(env, msg.body.message_id, msg.body.relay_id, now, EARLY_MS);
-      if (job) await retryJob(env, job);
+      // With shards: the account's shard. A note from before there were shards (or with none) is for main.
+      let on = env;
+      if (isSharded(env)) {
+        const home = msg.body.account === undefined ? null : await homeOf(env, msg.body.account);
+        if (home?.phase === "sealed") return msg.retry({ delaySeconds: 30 }); // being switched over: look again shortly
+        on = await readyShard(env, home?.shard ?? MAIN);
+      }
+      const job = await claimOne(on, msg.body.message_id, msg.body.relay_id, now, EARLY_MS);
+      if (job) await retryJob(on, job);
       msg.ack();
     } catch (e) {
       console.error("queued retry failed", e);
