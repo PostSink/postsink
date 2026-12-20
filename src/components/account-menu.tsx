@@ -1,14 +1,15 @@
 // The avatar at the top right and what it opens: who is signed in and on what plan, then Account settings, Notifications,
-// the theme, Help and support, and Sign out. On a computer it is a menu under the avatar; on a phone, a screen of its own.
+// the theme, Take the tour, Help and support, and Sign out. On a computer it is a menu under the avatar; on a phone, a screen of its own.
 
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, ChevronRight, CircleHelp, ExternalLink, LogOut, Settings, X } from "lucide-react";
+import { Bell, ChevronRight, CircleHelp, ExternalLink, Compass, LogOut, Settings, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Identicon } from "@/components/identicon";
+import { useTour } from "@/components/tour";
 import { ThemeSwitch, notificationState, useNotifications } from "@/components/device-controls";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { api, useInboxes, useSession } from "@/lib/api";
@@ -62,6 +63,7 @@ function AccountPanel({ close, phone }: { close: () => void; phone: boolean }) {
   const { who, sub, seed, canSignOut, info } = useWho();
   const n = useNotifications();
   const logout = useSignOut();
+  const tour = useTour();
   const group = (children: ReactNode) => phone ? <div className="rounded-2xl border bg-card p-1">{children}</div> : <div>{children}</div>;
   const state = notificationState(n);
   return (
@@ -87,6 +89,7 @@ function AccountPanel({ close, phone }: { close: () => void; phone: boolean }) {
       {!phone && <div className="mx-2 my-1 h-px bg-border" />}
       {group(
         <>
+          {tour && <button type="button" onClick={() => { close(); tour.replay(); }} className={row}><Compass />Take the tour</button>}
           <a href={SUPPORT_URL} target="_blank" rel="noopener" onClick={close} className={row}><CircleHelp />Help and support<span className={end}><ExternalLink /></span></a>
           {canSignOut && <button type="button" onClick={() => void logout()} className={row}><LogOut />Sign out</button>}
         </>,
@@ -102,7 +105,7 @@ export function AccountButton({ className }: { className?: string }) {
   const { who, seed } = useWho();
   const close = () => setOpen(false);
   const button = (
-    <Button type="button" variant="ghost" className={cn("size-11 shrink-0 rounded-full p-0 aria-expanded:ring-3 aria-expanded:ring-primary/35", className)} aria-label={`Account: ${who}`} title={who} onClick={phone ? () => setOpen(true) : undefined}>
+    <Button type="button" variant="ghost" data-tour="account" className={cn("size-11 shrink-0 rounded-full p-0 aria-expanded:ring-3 aria-expanded:ring-primary/35", className)} aria-label={`Account: ${who}`} title={who} onClick={phone ? () => setOpen(true) : undefined}>
       <Identicon seed={seed} className={phone ? "size-8" : "size-9"} />
     </Button>
   );

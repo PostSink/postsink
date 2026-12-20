@@ -10,6 +10,7 @@ import { MessageRow, MessageSkeletons } from "@/components/message-row";
 import { IconAction, MessageReader } from "@/components/message-reader";
 import { Segmented } from "@/components/segmented";
 import { ConnectSteps } from "@/components/connect-steps";
+import { useGuide } from "@/components/tour";
 import { useLeaving } from "@/hooks/use-leaving";
 import { api, countLabel, MAIL_KEYS, useApiMutation, useInboxes, useInstance, useMessages, type Folder } from "@/lib/api";
 import { pathFor, readPath, type View } from "@/lib/scope";
@@ -76,6 +77,8 @@ export default function MailPage() {
   );
   const list = useMessages(filters);
   const messages = useMemo(() => list.data?.pages.flatMap((p) => p.messages) ?? [], [list.data]);
+  // The tour's first guide, once there is an inbox to show and its list has loaded.
+  useGuide("main", inboxes.length > 0 && !list.isLoading);
   // The last list stays up until the next one is in, then turns into it.
   const shown = useLeaving(messages);
   const settled = useRef(false);
@@ -182,7 +185,7 @@ export default function MailPage() {
   return (
     <div className="grid h-full min-h-0 md:grid-cols-[minmax(280px,376px)_1fr]">
       {/* ---- list ---- */}
-      <section className={cn("flex min-h-0 flex-col border-r bg-card", selected && "hidden md:flex")} aria-label="Messages">
+      <section className={cn("flex min-h-0 flex-col border-r bg-card", selected && "hidden md:flex")} aria-label="Messages" data-tour="messages-list">
         <div className="shrink-0 border-b p-3">
           <div className="relative h-11 overflow-hidden">
             <div className={cn(swap, "gap-1", picking && "invisible -translate-y-full opacity-0")}>
@@ -251,7 +254,7 @@ export default function MailPage() {
       </AlertDialog>
 
       {/* ---- reader ---- */}
-      <section className={cn("min-h-0 min-w-0", !selected && "hidden md:block")} aria-label="Message">
+      <section className={cn("min-h-0 min-w-0", !selected && "hidden md:block")} aria-label="Message" data-tour="reader" data-connect={!selected && unconnected ? "" : undefined}>
         {selected
           ? <MessageReader key={selected} id={selected} inboxes={inboxes} backLabel={title} onClose={() => open(null)} />
           : unconnected

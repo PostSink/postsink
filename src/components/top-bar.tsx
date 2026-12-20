@@ -43,7 +43,7 @@ function SearchBox({ phone }: { phone: boolean }) {
   };
 
   return (
-    <form role="search" onSubmit={submit}
+    <form role="search" onSubmit={submit} data-tour="search"
       className={cn("flex min-w-0 flex-1 items-center gap-1 rounded-full border transition-[background-color,box-shadow,border-color] focus-within:border-border focus-within:bg-card focus-within:shadow-md",
         phone ? "h-[52px] border-border bg-card px-1 shadow-xs" : "h-12 max-w-[720px] border-transparent bg-muted px-1.5")}>
       {phone

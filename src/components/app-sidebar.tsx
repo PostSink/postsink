@@ -36,7 +36,7 @@ function Switcher({ inboxes, inbox, rail, onPick }: { inboxes: InboxWithStats[];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={`Switch inbox, now ${name}`} className={cn("flex w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border bg-card text-left outline-none transition-[padding,min-height] focus-visible:ring-3 focus-visible:ring-ring/50", rail ? "min-h-11 p-[3px]" : "min-h-[58px] px-2.5 py-2")}>
+        <button type="button" data-tour="inbox-switcher" aria-label={`Switch inbox, now ${name}`} className={cn("flex w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border bg-card text-left outline-none transition-[padding,min-height] focus-visible:ring-3 focus-visible:ring-ring/50", rail ? "min-h-11 p-[3px]" : "min-h-[58px] px-2.5 py-2")}>
           <span className={cn("grid size-9 shrink-0 place-items-center rounded-[10px] font-semibold transition-colors duration-350", !inbox && "bg-primary text-primary-foreground")} style={inbox ? { background: `oklch(0.86 0.08 ${inboxHue(inbox.id)})`, color: "oklch(0.22 0.04 60)" } : undefined}>
             {(inbox?.name ?? BRAND).slice(0, 1).toUpperCase()}
           </span>
@@ -112,7 +112,7 @@ export function AppSidebar() {
         </SidebarHeader>
 
         <SidebarContent className="px-3">
-          <nav aria-label="Main" className="relative mt-1.5">
+          <nav aria-label="Main" data-tour="folders" className="relative mt-1.5">
             <span aria-hidden className={cn("absolute inset-x-0 top-0 h-11 rounded-[10px] border bg-sidebar-accent transition-[translate,opacity] duration-350 ease-fluid", at < 0 && "opacity-0")} style={{ translate: `0 ${Math.max(0, at) * 48}px` }} />
             <SidebarMenu className="gap-1">
               {NAV.map(([view, text, Icon]) => {
@@ -137,7 +137,7 @@ export function AppSidebar() {
               <div className="mx-1 my-2 h-px bg-sidebar-border" />
               <SidebarMenu>
                 <SidebarMenuItem>
-                  <SidebarMenuButton asChild tooltip="Inbox settings" className={cn(ROW, pathname.startsWith("/inboxes/") && "bg-sidebar-accent font-semibold")}>
+                  <SidebarMenuButton asChild tooltip="Inbox settings" data-tour="inbox-settings-link" className={cn(ROW, pathname.startsWith("/inboxes/") && "bg-sidebar-accent font-semibold")}>
                     <Link to={inbox ? `/inboxes/${inbox.id}` : "/mail"}><SlidersHorizontal /><span className={label(rail)}>Inbox settings</span></Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

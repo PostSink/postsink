@@ -11,6 +11,7 @@ import { Segmented } from "@/components/segmented";
 import { choiceTile, settingsButton, settingsField } from "@/components/settings-panel";
 import { Drawer, drawerActions } from "@/components/inbox/drawer";
 import type { Target } from "@/components/inbox/targets";
+import { useGuide } from "@/components/tour";
 import { api, useApiMutation } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { conditionProblem, MAX_CONDITIONS, MAX_MESSAGE, OP_LABELS, RULE_OPS, takesList, valued, type Condition, type Rule, type RuleAction, type RuleStage, type RuleTest } from "@shared/rules";
@@ -74,6 +75,7 @@ export function RuleDrawer({ inboxId, initial, targets, onClose }: { inboxId: st
   /** The condition the field list is open under. */
   const [picking, setPicking] = useState<number | null>(null);
   const set = (p: Partial<RuleDraft>) => setD((x) => ({ ...x, ...p }));
+  useGuide("rule-editor");
   const change = (i: number, p: Partial<Condition>) => set({ conditions: d.conditions.map((x, j) => (j === i ? { ...x, ...p } : x)) });
 
   const asked = usePaused({ match_type: d.match_type, conditions: d.conditions });
@@ -119,14 +121,14 @@ export function RuleDrawer({ inboxId, initial, targets, onClose }: { inboxId: st
         <div className="max-sm:empty:hidden">{d.id && <Button variant="ghost" className={cn(settingsButton, "text-destructive hover:text-destructive max-sm:px-2")} disabled={remove.isPending} onClick={() => void run(() => remove.mutateAsync(undefined as never), "Rule deleted")}>Delete rule</Button>}</div>
         <div className={drawerActions}>
           <Button variant="outline" className={settingsButton} onClick={onClose}>Cancel</Button>
-          <Button className={settingsButton} disabled={!d.name.trim() || !ready || !hasAction || save.isPending} onClick={() => void run(() => save.mutateAsync(undefined as never), "Rule saved")}>{save.isPending && <Loader2 className="animate-spin" />}Save rule</Button>
+          <Button className={settingsButton} data-tour="rule-save" disabled={!d.name.trim() || !ready || !hasAction || save.isPending} onClick={() => void run(() => save.mutateAsync(undefined as never), "Rule saved")}>{save.isPending && <Loader2 className="animate-spin" />}Save rule</Button>
         </div>
       </>}>
-      <label className="flex flex-col gap-1.5 font-medium">Name
+      <label className="flex flex-col gap-1.5 font-medium" data-tour="rule-name">Name
         <Input className={settingsField} value={d.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} placeholder="What is this rule for?" />
       </label>
 
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2.5" data-tour="rule-when">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">When</h3>
           <Segmented className="max-sm:w-full" label="Match" value={d.match_type} onChange={(match_type) => { set({ match_type }); setPicking(null); }}
@@ -175,7 +177,7 @@ export function RuleDrawer({ inboxId, initial, targets, onClose }: { inboxId: st
         {!everything && <p className="text-[13px] text-muted-foreground">One value per line matches any of them, and body.* means any field. A field the message doesn’t have never matches, except with “does not exist” and “is missing or empty”.</p>}
       </div>
 
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2.5" data-tour="rule-then">
         <h3 className="font-semibold">Then</h3>
         {d.stage === "drop" && (
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-destructive/60 bg-destructive/6 p-3.5">
@@ -221,7 +223,7 @@ export function RuleDrawer({ inboxId, initial, targets, onClose }: { inboxId: st
         )}
       </div>
 
-      <div className="shrink-0 overflow-hidden rounded-xl border">
+      <div className="shrink-0 overflow-hidden rounded-xl border" data-tour="rule-test">
         <div className="flex flex-wrap justify-between gap-2 bg-muted px-3.5 py-3"><span className="font-semibold">Test on recent messages</span><span role="status" className="font-semibold">{summary}</span></div>
         {unsaved.length > 0 && <p className="border-t px-3.5 py-2 text-[13px] text-muted-foreground">{unsaved.join(", ")} is never saved, so stored messages can’t answer it. The rule still checks it on messages as they arrive.</p>}
         {test.error && <p className="border-t px-3.5 py-2 text-[13px] text-destructive">{test.error.message}</p>}
