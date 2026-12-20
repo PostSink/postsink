@@ -185,6 +185,27 @@ describe("two shards", () => {
     expect((await w.send(his.slug, his.key, { note: "gone" })).status).toBe(404);
   });
 
+  it("spreads new accounts over the open shards and none onto the global database; a closed shard takes no more", async () => {
+    const w = await world(["SHARD_1", "SHARD_2"]);
+    const placed = [];
+    for (const id of ["a", "b", "c", "d"]) placed.push(await placeAccount(w.env, id));
+    expect(placed).toEqual(["SHARD_1", "SHARD_2", "SHARD_1", "SHARD_2"]);
+    expect(await placeAccount(w.env, "a")).toBe("SHARD_1"); // placed once
+    w.raw.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('shard_open', 'SHARD_2', 0)").run();
+    expect(await placeAccount(w.env, "e")).toBe("SHARD_2");
+    expect(await placeAccount(w.env, "f")).toBe("SHARD_2");
+    // A list naming no shard this Worker has: every shard is open again, rather than new accounts landing on the global database.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    w.raw.prepare("UPDATE settings SET value = 'SHARD_GONE' WHERE key = 'shard_open'").run();
+    expect(await placeAccount(w.env, "g")).toBe("SHARD_1");
+    // And everything an account does from its first request lands on its shard.
+    const g = w.user("g");
+    const inbox = await inboxFor(g);
+    await post(w, inbox, { note: "first" });
+    expect(theirMessages(w.raws.SHARD_1, "g")).toBe(1);
+    expect(count(w.raw, "SELECT COUNT(*) AS n FROM mappings")).toBe(0);
+  });
+
   it("keeps the deployment's secrets in the main database, whichever shard asks", async () => {
     const w = await world(["SHARD_B"]);
     await placeAccount(w.env, "x");

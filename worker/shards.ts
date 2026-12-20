@@ -10,8 +10,10 @@
 // - `shard_accounts` (main) says where an account lives when that isn't main, and how far a move has got (shard-move.ts).
 //   No row: main. `shard_inboxes` (main) says whose an inbox address is, for a post that arrives with nothing but the
 //   address. No row: an inbox on main.
-// - With no `SHARD_*` binding nothing here reads anything: every account is on main, as before there were shards. That is how
-//   PostSink runs at launch, and always without an extension.
+// - New accounts go to the open shard with the fewest accounts (`placeAccount`). With shards bound, the main database takes
+//   none, so it can hold only what is global: the hosted service runs a global database and two shards from the start.
+// - With no `SHARD_*` binding nothing here reads anything: every account is on main. That is how PostSink runs without an
+//   extension, always.
 
 import type { Env } from "./env";
 import { scopedEnv } from "./tenant";
@@ -166,6 +168,30 @@ export async function accountEnv(env: Env, accountId: string): Promise<Env> {
   return on;
 }
 
+/** The database an account's data is on now (waiting out a switch-over, as accountEnv does). */
+export const accountDb = async (env: Env, accountId: string): Promise<D1Database> => (await accountEnv(env, accountId)).DB;
+
+/**
+ * Accounts grouped by the shard each lives on now, for work that goes over many accounts at once (one read of the map, none with
+ * one shard). An account in the middle of a move is listed where its requests go.
+ */
+export async function accountsByShard(env: Env, ids: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!isSharded(env)) {
+    if (ids.length) out.set(MAIN, ids);
+    return out;
+  }
+  const rows = (await mainDb(env).prepare("SELECT account_id, shard FROM shard_accounts").all<{ account_id: string; shard: string }>()).results;
+  const placed = new Map(rows.map((r) => [r.account_id, r.shard]));
+  for (const id of ids) {
+    const name = placed.get(id) ?? MAIN;
+    const list = out.get(name);
+    if (list) list.push(id);
+    else out.set(name, [id]);
+  }
+  return out;
+}
+
 /** The env to work with on behalf of whoever owns an inbox. */
 export const envFor = (env: Env, ownerId: string): Promise<Env> => accountEnv(env, ownerId);
 
@@ -173,43 +199,37 @@ export const envFor = (env: Env, ownerId: string): Promise<Env> => accountEnv(en
 
 const OPEN_KEY = "shard_open";
 
-/** The shard new accounts go to: the `shard_open` setting in the main database, when this Worker has that shard. */
-export async function openShard(env: Env): Promise<string> {
-  if (!isSharded(env)) return MAIN;
+/**
+ * The shards new accounts go to: those named in the `shard_open` setting in the main database (a comma-separated list), or with
+ * none set, every extra shard bound to this Worker. So with shards, the main database takes no new account unless it is named.
+ * A full shard is closed by leaving it out of the list. Names this Worker has no binding for are skipped.
+ */
+export async function openShards(env: Env): Promise<string[]> {
+  const extra = extraShards(env);
+  if (!extra.length) return [MAIN];
   const row = await mainDb(env).prepare("SELECT value FROM settings WHERE key = ?").bind(OPEN_KEY).first<{ value: string }>();
-  return row && row.value !== MAIN && shardDb(env, row.value) ? row.value : MAIN;
+  const named = (row?.value ?? "").split(",").map((s) => s.trim()).filter((s) => s && shardDb(env, s));
+  if (row && !named.length) console.error("shard_open names no shard this Worker has; new accounts go to every shard");
+  return named.length ? [...new Set(named)] : extra;
 }
 
 /**
- * Puts a new account on the shard open for new accounts. The extension calls this when it makes an account, before anything
- * of the account's is written. Does nothing on main (no row means main) or for an account already placed.
+ * Puts a new account on the open shard holding the fewest accounts. The extension calls this when it makes an account, before
+ * anything of the account's is written. Does nothing for an account already placed, nor without shards (everyone is on main).
  */
 export async function placeAccount(env: Env, accountId: string): Promise<string> {
-  const open = await openShard(env);
-  if (open === MAIN) return MAIN;
+  const open = await openShards(env);
+  if (open.length === 1 && open[0] === MAIN) return MAIN;
+  const counts = new Map((await mainDb(env).prepare("SELECT shard, COUNT(*) AS n FROM shard_accounts GROUP BY shard").all<{ shard: string; n: number }>()).results.map((r) => [r.shard, r.n]));
+  const pick = open.reduce((best, s) => ((counts.get(s) ?? 0) < (counts.get(best) ?? 0) ? s : best), open[0]);
+  if (pick === MAIN) return (await homeOf(env, accountId, true)).shard;
   const now = Date.now();
   await mainDb(env)
     .prepare("INSERT OR IGNORE INTO shard_accounts (account_id, shard, phase, phase_at, progress, updated_at) VALUES (?, ?, 'home', ?, '', ?)")
-    .bind(accountId, open, now, now)
+    .bind(accountId, pick, now, now)
     .run();
   forgetRoute(env, accountId);
   return (await homeOf(env, accountId, true)).shard;
-}
-
-/** Forgets an account that is gone: where it lived and whose its inbox addresses were. Its data must already be deleted. */
-export async function forgetAccount(env: Env, accountId: string): Promise<void> {
-  if (!isSharded(env) && !(await hasMap(env))) return;
-  await mainDb(env).batch([
-    mainDb(env).prepare("DELETE FROM shard_inboxes WHERE account_id = ?").bind(accountId),
-    mainDb(env).prepare("DELETE FROM shard_accounts WHERE account_id = ? AND phase = 'home'").bind(accountId),
-  ]);
-  forgetRoute(env, accountId);
-}
-
-/** Whether anything was ever written to the map: a shard's binding may have been taken away after accounts were placed on it. */
-async function hasMap(env: Env): Promise<boolean> {
-  const row = await mainDb(env).prepare("SELECT EXISTS (SELECT 1 FROM shard_accounts) OR EXISTS (SELECT 1 FROM shard_inboxes) AS any").first<{ any: number }>().catch(() => null);
-  return !!row?.any;
 }
 
 // ---- whose an inbox address is --------------------------------------------------------------------------------------

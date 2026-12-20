@@ -4,7 +4,7 @@
 import type { Env } from "./env";
 import { claimDue, giveUp, retryDue, type DueJob } from "./relays";
 import { loadForRelay } from "./messages";
-import { envFor, homeOf, isSharded, MAIN } from "./shards";
+import { envFor, homeOf, isSharded, MAIN, shardNames } from "./shards";
 import { MissingBodyError } from "./bodies";
 
 /**
@@ -36,7 +36,8 @@ export async function retryJob(env: Env, job: DueJob): Promise<void> {
 }
 
 export async function sweepRelays(env: Env, now = Date.now()): Promise<number> {
-  const jobs = await claimDue(env, perRun(env), now);
+  // With shards the cron runs this once per shard (shards.ts, eachShard), so each takes its share of what one run may make.
+  const jobs = await claimDue(env, Math.max(1, Math.floor(perRun(env) / shardNames(env).length)), now);
   await Promise.all(jobs.map((job) => retryJob(env, job)));
   return jobs.length;
 }

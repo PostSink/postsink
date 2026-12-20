@@ -423,7 +423,9 @@ extension, `worker/extension.ts`) can spread those accounts over several D1 data
   in `wrangler.jsonc`. The Worker finds them by name, so adding one is a config change and a deploy, never a code change.
 - All of one account's data lives on one shard. `accountEnv` (`worker/shards.ts`) points `DB` at it for the whole request, and
   `MAIN_DB` at the main database, which keeps the extension's own tables, the instance secret and the shard map.
-- New accounts go to the shard named by the `shard_open` setting in the main database (the extension calls `placeAccount`).
+- New accounts go to the open shard with the fewest accounts (the extension calls `placeAccount`). Every shard bound is open
+  unless the `shard_open` setting in the main database lists some; the main database itself takes no new account once there
+  are shards, so it can stay a global database that holds only the extension's own tables.
 - An account can be moved between shards while it keeps working (`worker/shard-move.ts`): its rows are copied in the
   background, its requests wait a few seconds at the switch-over, and the old shard is cleaned up afterwards.
 - With no `SHARD_*` binding, none of this reads anything: every account is on `main`.
