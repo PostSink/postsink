@@ -25,6 +25,8 @@ function standIn() {
   const used = new Map<string, number>();
   /** Whom each account has verified, and what the relay was asked to send. */
   const verified = new Map<string, Set<string>>();
+  /** Addresses each account has switched off for every inbox. */
+  const off = new Map<string, Set<string>>();
   const relayed: { account: string; to: string[]; fromName: string }[] = [];
   const email: EmailRelay = {
     // Checked again here, as an extension has to: a retry or a test send comes this way too.
@@ -35,6 +37,7 @@ function standIn() {
       return { messageId: "relay-1" };
     },
     refuse: async (env, to) => to.filter((a) => !verified.get(env.TENANT!)?.has(a)),
+    off: async (env, to) => to.filter((a) => off.get(env.TENANT!)?.has(a)),
     choices: async (env) => [...(verified.get(env.TENANT!) ?? [])].map((e) => ({ email: e, usable: true, note: "verified" })),
   };
   let refusal: string | null = null;
@@ -56,7 +59,7 @@ function standIn() {
     refusal: async (_env, _id, feature) => (feature === "email" ? refusal : null),
     retriesPerRun: 30,
   };
-  return { extension, limits, verified, relayed, purge, used, setRefusal: (why: string | null) => void (refusal = why) };
+  return { extension, limits, verified, off, relayed, purge, used, setRefusal: (why: string | null) => void (refusal = why) };
 }
 
 async function accounts(extra: Partial<Env> = {}) {
@@ -194,6 +197,25 @@ describe("email goes out only through the extension's relay", () => {
     verify(w, "bob-id", "stranger@example.com");
     expect((await alice.api(`/inboxes/${inbox.id}`, "PATCH", relay(["stranger@example.com"]))).body.error.code).toBe("recipient_unverified");
     expect((await alice.api(`/inboxes/${inbox.id}`, "PATCH", relay())).status).toBe(200);
+  });
+
+  it("an address the account switched off is skipped, not failed: no job, no error, and on again it is sent to", async () => {
+    const w = await accounts();
+    const alice = w.user("alice-id");
+    verify(w, "alice-id", "me@example.com", "you@example.com");
+    const inbox = await inboxFor(alice, relay(["me@example.com", "you@example.com"]));
+    w.off.set("alice-id", new Set(["me@example.com"]));
+    await w.send(inbox.slug, inbox.key, { message: "one" });
+    expect(w.relayed.map((r) => r.to)).toEqual([["you@example.com"]]);
+    expect(w.raw.prepare("SELECT state, error_code FROM relay_jobs").all()).toEqual([{ state: "sent", error_code: null }]);
+    // Every address off: nothing is planned at all, so there is nothing to fail, retry or tell the owner about.
+    w.off.set("alice-id", new Set(["me@example.com", "you@example.com"]));
+    await w.send(inbox.slug, inbox.key, { message: "two" });
+    expect(w.relayed).toHaveLength(1);
+    expect(w.raw.prepare("SELECT COUNT(*) AS n FROM relay_jobs").get()).toEqual({ n: 1 });
+    w.off.delete("alice-id");
+    await w.send(inbox.slug, inbox.key, { message: "three" });
+    expect(w.relayed.map((r) => r.to)).toEqual([["you@example.com"], ["me@example.com", "you@example.com"]]);
   });
 
   it("an address un-verified after the message was queued is not sent to, by a retry or by hand", async () => {

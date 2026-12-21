@@ -102,8 +102,8 @@ export const useSenderStats = (target: StatsTarget | null) =>
 export const useDomains = () =>
   q<{ domains: SendingDomain[]; resend: { configured: boolean; domains_readable: boolean } }>(["domains"], "/email/domains", { retry: false });
 /** The addresses an inbox can pick as an email relay: tested with the provider (alone) or verified (with accounts). */
-export const useEmailChoices = (provider: ForwardProvider) =>
-  q<{ managed: boolean; choices: EmailChoice[] }>(["email-choices", provider], `/email/choices?provider=${provider}`, { retry: false });
+export const useEmailChoices = (provider: ForwardProvider, opts?: { enabled?: boolean }) =>
+  q<{ managed: boolean; choices: EmailChoice[] }>(["email-choices", provider], `/email/choices?provider=${provider}`, { retry: false, ...opts });
 
 /** Mutation helper that invalidates query keys on success. */
 export function useApiMutation<TIn, TOut = any>(fn: (v: TIn) => Promise<TOut>, invalidate: unknown[][] = []) {

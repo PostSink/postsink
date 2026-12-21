@@ -41,6 +41,12 @@ export interface EmailRelay {
   send(env: Env, m: { messageId?: string; to: string[]; fromName: string; composed: Composed }): Promise<{ messageId: string }>;
   /** Of these addresses, the ones email can't be sent to now. */
   refuse(env: Env, to: string[]): Promise<string[]>;
+  /**
+   * Of these addresses, the ones the account has switched off for every inbox. That is its choice, not a failure: a message isn't
+   * relayed to them at all (no job, no error, nothing to retry). An inbox's own switch for the relay is separate, and both must be on.
+   * Optional: without it every address is on.
+   */
+  off?(env: Env, to: string[]): Promise<string[]>;
   /** The account's addresses, for choosing one as a relay: each says whether it can be used now, and why not. */
   choices(env: Env): Promise<EmailChoice[]>;
   /** The address email goes out from, for the dashboard to say so. */
