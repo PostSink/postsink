@@ -29,6 +29,27 @@ export interface Composed {
   replyTo: string | null;
 }
 
+/**
+ * A message as it is, before anyone decides how an email of it looks: what an extension's email relay is given. Where a message
+ * is relayed decides its look (a Discord message, a webhook body, an email), so core hands over the data. `composed` is the same
+ * message made into an email by core, which only a provider that has nothing of its own to make one with needs.
+ */
+export interface Submission {
+  inbox: { id: string; name: string };
+  /** The subject the account chose (its template filled in), or the sender's own headline for a webhook. */
+  subject: string;
+  fields: [string, string][];
+  replyTo: string | null;
+  origin: string | null;
+  country: string | null;
+  /** When it arrived (ms). */
+  at: number;
+  recordId: string;
+  isTest: boolean;
+  /** Where the message is in the dashboard; none for a test that isn't a stored message. */
+  url: string | null;
+}
+
 export interface MailMeta {
   recordId: string;
   origin: string | null;
@@ -127,14 +148,15 @@ export const ERROR_HINTS: Record<string, string> = {
 export async function sendMail(
   env: Env,
   /** `messageId`: the stored message this is a copy of, so that a retry can be told from a new email. */
-  m: { messageId?: string; provider: ForwardProvider; from: string; fromName: string; to: string[]; composed: Composed },
+  m: { messageId?: string; provider: ForwardProvider; from: string; fromName: string; to: string[]; composed: Composed; submission?: Submission },
 ): Promise<{ messageId: string }> {
   const fromName = cleanLine(m.fromName, 80).replace(/[<>"\;:,@]/g, "");
   if (env.EXTENSION) {
     // With accounts email only goes through the extension's relay, whatever the inbox says about a provider or a sender.
     // Nothing else is tried: an account that can't send, doesn't send.
     if (env.TENANT === undefined || !env.EXTENSION.email) throw Object.assign(new Error("Email isn't available for this account."), { code: "E_EMAIL_UNAVAILABLE" });
-    return env.EXTENSION.email.send(env, { messageId: m.messageId, to: m.to, fromName, composed: m.composed });
+    if (!m.submission) throw Object.assign(new Error("Email isn't available for this message."), { code: "E_EMAIL_UNAVAILABLE" });
+    return env.EXTENSION.email.send(env, { messageId: m.messageId, to: m.to, fromName, composed: m.composed, submission: m.submission });
   }
   if (m.provider === "resend") {
     return sendViaResend(env, { from: m.from, fromName, to: m.to, subject: m.composed.subject, html: m.composed.html, text: m.composed.text, replyTo: m.composed.replyTo });

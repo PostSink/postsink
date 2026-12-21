@@ -7,7 +7,7 @@
 import type { Context, Hono } from "hono";
 import type { Env } from "./env";
 import type { DestinationType, EmailChoice, PlanUsage } from "../shared/types";
-import type { Composed } from "./mail";
+import type { Composed, Submission } from "./mail";
 
 export interface Account { id: string; email: string; name: string }
 
@@ -38,7 +38,7 @@ export interface BucketRule {
  */
 export interface EmailRelay {
   /** `messageId` names the stored message this is a copy of; without it (a test) the email stands alone. */
-  send(env: Env, m: { messageId?: string; to: string[]; fromName: string; composed: Composed }): Promise<{ messageId: string }>;
+  send(env: Env, m: { messageId?: string; to: string[]; fromName: string; composed: Composed; submission: Submission }): Promise<{ messageId: string }>;
   /** Of these addresses, the ones email can't be sent to now. */
   refuse(env: Env, to: string[]): Promise<string[]>;
   /**

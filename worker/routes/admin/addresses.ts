@@ -100,7 +100,8 @@ addresses.post("/inboxes/:id/addresses/test", async (c) => {
   const fields: [string, string][] = [["message", "If you can read this, this relay works."]];
   const composed = composeSubmission(inbox, fields, { recordId: "test", origin: new URL(c.req.url).origin, country: null, at: Date.now(), isTest: true, event: null });
   try {
-    await sendMail(c.env, { provider: inbox.forward_provider, from: inbox.sender_email, fromName: inbox.sender_name || inbox.name, to: [address], composed });
+    const submission = { inbox: { id: inbox.id, name: inbox.name }, subject: composed.subject, fields, replyTo: null, origin: new URL(c.req.url).origin, country: null, at: Date.now(), recordId: "test", isTest: true, url: null };
+    await sendMail(c.env, { provider: inbox.forward_provider, from: inbox.sender_email, fromName: inbox.sender_name || inbox.name, to: [address], composed, submission });
   } catch (e) {
     return err(c, 502, "delivery_failed", describeError(e).message);
   }
