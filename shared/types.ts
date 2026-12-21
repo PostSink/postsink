@@ -356,8 +356,11 @@ export interface DestinationAddress {
   tests: Partial<Record<ForwardProvider, TestState>>;
 }
 
-/** An address of an account's, for choosing as a relay. `usable`: email can be sent to it now; `note` says why not. */
-export interface EmailChoice { email: string; usable: boolean; note: string }
+/**
+ * An address of an account's, for choosing as a relay. `usable`: email can be sent to it now; `note` says why not. `off`: the account
+ * has switched the address off for every inbox (its choice, not a fault), which an inbox that has it says.
+ */
+export interface EmailChoice { email: string; usable: boolean; note: string; off?: boolean }
 
 /** One inbox's share of what went through a domain or an address. */
 export interface SenderStatsInbox {

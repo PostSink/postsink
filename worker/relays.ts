@@ -114,7 +114,9 @@ export async function planRelays(env: Env, inbox: InternalInbox, fields: [string
   const decide = routing(opts.relayRules ?? []);
   if (canForward(env, inbox)) {
     const own = () => matchesRules(inbox.forward_rules, fields, inbox.forward_match);
-    const each = emailTargets(inbox).filter((t) => t.enabled).map((t) => [t.address, decide(t.id, t.mode, own)] as const);
+    // An address the account has switched off for every inbox is left out like one the inbox has switched off: skipped, not failed.
+    const off = new Set(env.EXTENSION?.email?.off ? (await env.EXTENSION.email.off(env, emailTargets(inbox).filter((t) => t.enabled).map((t) => t.address))).map((a) => a.toLowerCase()) : []);
+    const each = emailTargets(inbox).filter((t) => t.enabled && !off.has(t.address.toLowerCase())).map((t) => [t.address, decide(t.id, t.mode, own)] as const);
     const to = each.filter(([, d]) => d === "send").map(([a]) => a);
     const held = each.filter(([, d]) => d === "held").map(([a]) => a);
     if (to.length) plan.push(emailPlan(to, false));

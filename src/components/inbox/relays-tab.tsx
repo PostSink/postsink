@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Ellipsis, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { useGuide } from "@/components/tour";
 import { providerName, SenderFields, useConnected } from "@/components/inbox/sender-fields";
 import type { Target } from "@/components/inbox/targets";
 import { inboxToDraft, senderEmail, type Draft } from "@/components/inbox-form";
-import { api, fmtTime, MAIL_KEYS, useApiMutation, useInstance } from "@/lib/api";
+import { api, fmtTime, MAIL_KEYS, useApiMutation, useEmailChoices, useInstance } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { Rule } from "@shared/rules";
 import type { Inbox } from "@shared/types";
@@ -23,6 +23,10 @@ const MARKS = { email: "@", discord: "D", slack: "S", telegram: "T", ntfy: "n", 
 export function RelaysTab({ inbox, targets, rules, d, set }: { inbox: Inbox; targets: Target[]; rules: Rule[]; d: Draft; set: (patch: Partial<Draft>) => void }) {
   const [adding, setAdding] = useState(false);
   const emails = targets.filter((t) => t.type === "email").length;
+  // With accounts an address also has a switch of its own, for every inbox, under Email destinations. Both have to be on.
+  const managed = !!useInstance().data?.instance.email.managed;
+  const choices = useEmailChoices(inbox.forward_provider, { enabled: managed }).data;
+  const turnedOff = (t: Target) => t.type === "email" && !!choices?.managed && !!choices.choices.find((c) => c.email === t.address)?.off;
   useGuide("relays");
   return (
     <>
@@ -33,7 +37,7 @@ export function RelaysTab({ inbox, targets, rules, d, set }: { inbox: Inbox; tar
           <Button className={settingsButton} data-tour="add-relay" onClick={() => setAdding(true)}>Add relay</Button>
         </Row>
         {!targets.length && <Row className="text-muted-foreground">No relays yet. Messages stay in this inbox.</Row>}
-        {targets.map((t, i) => <TargetRow key={t.id} first={i === 0} inbox={inbox} target={t} named={rules.filter((r) => (r.action.type === "route_to" || r.action.type === "suppress") && r.action.target_ids.includes(t.id)).length} />)}
+        {targets.map((t, i) => <TargetRow key={t.id} first={i === 0} inbox={inbox} target={t} named={rules.filter((r) => (r.action.type === "route_to" || r.action.type === "suppress") && r.action.target_ids.includes(t.id)).length} off={turnedOff(t)} />)}
       </Panel>
       <p className="text-[13px] text-muted-foreground">Dropped, spam and archived messages are never relayed. A failed relay is retried at once, after 5 minutes and after 30 more.</p>
       {adding && <AddRelay inbox={inbox} emails={emails} destinations={targets.length - emails} onClose={() => setAdding(false)} />}
@@ -42,7 +46,7 @@ export function RelaysTab({ inbox, targets, rules, d, set }: { inbox: Inbox; tar
 }
 
 /** One relay. Everything here saves as it is changed. */
-function TargetRow({ inbox, target: t, named, first }: { inbox: Inbox; target: Target; named: number; first: boolean }) {
+function TargetRow({ inbox, target: t, named, first, off }: { inbox: Inbox; target: Target; named: number; first: boolean; off: boolean }) {
   const [confirm, setConfirm] = useState(false);
   const [tested, setTested] = useState(false);
   /** On a phone, Test and Remove wait behind a "more" button. */
@@ -72,6 +76,11 @@ function TargetRow({ inbox, target: t, named, first }: { inbox: Inbox; target: T
         <div className="min-w-0">
           <div className="truncate font-semibold">{t.name}</div>
           <div className={cn("text-[13px] break-words text-muted-foreground", failed && "text-destructive")}>{status}{named > 0 ? ` · in ${named} ${named === 1 ? "rule" : "rules"}` : t.mode === "rule_only" && " · no rule sends to it yet"}</div>
+          {off && (
+            <div className="text-[13px] text-amber-700 dark:text-amber-400">
+              Turned off for every inbox, so nothing is sent to it. Turn it on under <Link to="/settings?tab=destinations" className="font-medium underline underline-offset-2">Email destinations</Link>.
+            </div>
+          )}
           {conditions > 0 && (
             <div className="text-[13px] text-muted-foreground">
               Also limited by {conditions} {conditions === 1 ? "condition" : "conditions"} set through the app or API.{" "}
