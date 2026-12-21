@@ -8,7 +8,7 @@ import type { Env } from "./env";
 import type { DestinationType } from "../shared/types";
 import type { InternalInbox } from "./inboxes";
 import { deliverRow, noticeFrom, type DestinationRow, type Original } from "./destinations";
-import { composeSubmission, describeError, sendMail, ERROR_HINTS } from "./mail";
+import { composeSubmission, describeError, sendMail, ERROR_HINTS, type Submission } from "./mail";
 import { matchesRules, storedRules } from "./match";
 import { logDelivery } from "./delivery-log";
 import { toData } from "../shared/message-view";
@@ -154,11 +154,17 @@ export function originalFor(m: RelayMessage): Original {
 
 type Send = Omit<RelayResult, "relay_id" | "type" | "name" | "retry_at"> & { retryable: boolean; emailId?: string | null };
 
-async function sendEmail(env: Env, m: RelayMessage, to: string[]): Promise<Send> {
+async function sendEmail(env: Env, m: RelayMessage, to: string[], baseUrl: string): Promise<Send> {
   const { inbox, view } = m;
   const composed = composeSubmission(inbox, view.fields, { recordId: m.id, origin: m.origin, country: m.country, at: m.at, isTest: m.isTest, event: view.event });
+  const subject = view.subject || composed.subject;
+  // The raw message goes to an extension's relay, which decides how the email looks; `composed` is for a provider that has nothing of its own.
+  const submission: Submission = {
+    inbox: { id: inbox.id, name: inbox.name }, subject, fields: view.fields, replyTo: view.reply_to, origin: m.origin, country: m.country,
+    at: m.at, recordId: m.id, isTest: m.isTest, url: `${baseUrl}/mail/inbox/${inbox.id}?m=${m.id}`,
+  };
   try {
-    const res = await sendMail(env, { messageId: m.id, provider: inbox.forward_provider, from: inbox.sender_email, fromName: inbox.sender_name || inbox.name, to, composed: { ...composed, subject: view.subject || composed.subject, replyTo: view.reply_to } });
+    const res = await sendMail(env, { messageId: m.id, provider: inbox.forward_provider, from: inbox.sender_email, fromName: inbox.sender_name || inbox.name, to, composed: { ...composed, subject, replyTo: view.reply_to }, submission });
     return { success: true, status_code: null, response_snippet: null, retryable: true, emailId: res.messageId ?? null };
   } catch (e) {
     const error = describeError(e);
@@ -186,7 +192,7 @@ async function runJob(env: Env, m: RelayMessage, p: Planned, mode: "auto" | "man
   for (;;) {
     let sent: Send;
     try {
-      sent = p.type === "email" ? await sendEmail(env, m, p.to!) : await sendDestination(env, m, p.row!, baseUrl);
+      sent = p.type === "email" ? await sendEmail(env, m, p.to!, baseUrl) : await sendDestination(env, m, p.row!, baseUrl);
     } catch (e) {
       console.error("relay failed", p.relay_id, e);
       sent = { success: false, status_code: null, response_snippet: "Couldn't send it.", error: "Couldn't send it.", retryable: true };

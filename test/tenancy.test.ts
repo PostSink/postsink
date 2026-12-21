@@ -10,6 +10,7 @@ import { maybeRunMaintenance, retentionPurge } from "../worker/maintenance";
 import { bustResendCache } from "../worker/resend-api";
 import type { Env } from "../worker/env";
 import type { EmailRelay, Extension, Happened } from "../worker/extension";
+import type { Submission } from "../worker/mail";
 import { sqliteD1 } from "./helpers/d1";
 import { bigText, fakeR2 } from "./helpers/r2";
 import { OPERATOR, ORIGIN, client, expectNoReach, inboxFor, internet, twoAccounts, type Someone } from "./helpers/accounts";
@@ -28,12 +29,15 @@ function standIn() {
   /** Addresses each account has switched off for every inbox. */
   const off = new Map<string, Set<string>>();
   const relayed: { account: string; to: string[]; fromName: string }[] = [];
+  /** What the relay was given for each, as the extension receives it. */
+  const submissions: Submission[] = [];
   const email: EmailRelay = {
     // Checked again here, as an extension has to: a retry or a test send comes this way too.
     send: async (env, m) => {
       const blocked = await email.refuse(env, m.to);
       if (blocked.length) throw Object.assign(new Error(`${blocked.join(", ")} isn't verified`), { code: "E_RECIPIENT_NOT_VERIFIED" });
       relayed.push({ account: env.TENANT!, to: m.to, fromName: m.fromName });
+      submissions.push(m.submission);
       return { messageId: "relay-1" };
     },
     refuse: async (env, to) => to.filter((a) => !verified.get(env.TENANT!)?.has(a)),
@@ -59,7 +63,7 @@ function standIn() {
     refusal: async (_env, _id, feature) => (feature === "email" ? refusal : null),
     retriesPerRun: 30,
   };
-  return { extension, limits, verified, off, relayed, purge, used, setRefusal: (why: string | null) => void (refusal = why) };
+  return { extension, limits, verified, off, relayed, submissions, purge, used, setRefusal: (why: string | null) => void (refusal = why) };
 }
 
 async function accounts(extra: Partial<Env> = {}) {
@@ -197,6 +201,23 @@ describe("email goes out only through the extension's relay", () => {
     verify(w, "bob-id", "stranger@example.com");
     expect((await alice.api(`/inboxes/${inbox.id}`, "PATCH", relay(["stranger@example.com"]))).body.error.code).toBe("recipient_unverified");
     expect((await alice.api(`/inboxes/${inbox.id}`, "PATCH", relay())).status).toBe(200);
+  });
+
+  it("hands the relay the raw message, not an email of it: its fields, inbox, subject, where it came from, and where to open it", async () => {
+    const w = await accounts();
+    const alice = w.user("alice-id");
+    verify(w, "alice-id", "me@example.com");
+    const inbox = await inboxFor(alice, relay());
+    const sent = (await (await w.send(inbox.slug, inbox.key, { name: "Ada", email: "ada@visitor.example", message: "hi\nthere" })).json()) as { id: string };
+    expect(w.submissions).toHaveLength(1);
+    expect(w.submissions[0]).toMatchObject({
+      inbox: { id: inbox.id, name: "Hooks" }, subject: expect.stringContaining("Hooks"), isTest: false, recordId: sent.id,
+      url: expect.stringMatching(new RegExp(`/mail/inbox/${inbox.id}\\?m=${sent.id}$`)),
+    });
+    expect(w.submissions[0].fields).toEqual(expect.arrayContaining([["name", "Ada"], ["email", "ada@visitor.example"], ["message", "hi\nthere"]]));
+    // The test button hands over a test, which isn't a stored message.
+    expect((await alice.api(`/inboxes/${inbox.id}/addresses/test`, "POST", { address: "me@example.com" })).status).toBe(200);
+    expect(w.submissions[1]).toMatchObject({ isTest: true, url: null, recordId: "test", fields: [["message", "If you can read this, this relay works."]] });
   });
 
   it("an address the account switched off is skipped, not failed: no job, no error, and on again it is sent to", async () => {
