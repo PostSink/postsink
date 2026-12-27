@@ -58,7 +58,7 @@ async function world(shards: string[] = []) {
   };
   const form = (path: string, body: Record<string, string>, origin = SITE) =>
     fetch(path, { method: "POST", headers: { origin, "content-type": "application/json", accept: "application/json", "cf-connecting-ip": "203.0.113.7" }, body: JSON.stringify(body) });
-  const raws = { main: main.raw, ...Object.fromEntries(Object.entries(extra).map(([n, d]) => [n, d.raw])) };
+  const raws: Record<string, Raw> = { main: main.raw, ...Object.fromEntries(Object.entries(extra).map(([n, d]) => [n, d.raw])) };
   return { env, user, fetch, form, raw: main.raw, raws, assets };
 }
 
