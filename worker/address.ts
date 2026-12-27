@@ -1,9 +1,10 @@
-// An inbox's short address: the id in `https://<host>/inbox/<short>`, the one the dashboard shows and website forms use.
+// An inbox's short address: the id in `https://<host>/inbox/<short>`, easier to read in a website form.
 //
 // - 12 characters from a 32-letter alphabet with no look-alikes (no i, l, o or u): 60 random bits. Not guessable in any
 //   useful number of tries, and the ingest path's flood limits and its cache of missing addresses (inboxes.ts) see to the rest.
 // - Lower case only, so it reads the same however a person or a tool types it back.
-// - The inbox's long address, `/v1/in/<uuid>` (the `slug`), keeps working everywhere, for forms already out there.
+// - It is an extra address, not a replacement: the full address, `/v1/in/<uuid>` (the `slug`), works exactly the same, and the
+//   dashboard shows both.
 
 export const SHORT_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 export const SHORT_LENGTH = 12;

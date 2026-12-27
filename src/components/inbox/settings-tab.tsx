@@ -44,8 +44,8 @@ export function SettingsTab({ inbox, d, set, onDelete }: { inbox: Inbox; d: Draf
         </Row>
         {inbox.short && (
           <Row>
-            <div className="min-w-0"><span className="font-semibold">Long ID</span> <code className="text-[13px] break-all text-muted-foreground">{inbox.slug}</code><p className="text-[13px] text-muted-foreground">Addresses made with it keep working.</p></div>
-            <CopyButton value={inbox.slug} label="Long ID" size="sm" />
+            <div className="min-w-0"><span className="font-semibold">Full ID</span> <code className="text-[13px] break-all text-muted-foreground">{inbox.slug}</code><p className="text-[13px] text-muted-foreground">Works in the address just like the Inbox ID.</p></div>
+            <CopyButton value={inbox.slug} label="Full ID" size="sm" />
           </Row>
         )}
       </Panel>

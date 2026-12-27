@@ -12,7 +12,7 @@ import { About, choiceTile, Panel, Row, settingsButton } from "@/components/sett
 import { api, MAIL_KEYS, timeAgo, useApiMutation, useInstance } from "@/lib/api";
 import { useUiExtension } from "@/lib/extension";
 import { cn } from "@/lib/utils";
-import { inboxAddress, type ApiKey, type Inbox, type KeyScope } from "@shared/types";
+import { fullInboxUrl, inboxAddress, type ApiKey, type Inbox, type KeyScope } from "@shared/types";
 
 /** Things shown once. The page holds them, so switching tabs or views doesn't lose one before it is copied. */
 export interface Fresh { key: { value: string; scope: KeyScope } | null; secret: string | null }
@@ -33,6 +33,7 @@ export function ConnectPanel({ inbox, keys, baseUrl, postBase, fresh, setFresh }
   inbox: Inbox; keys: ApiKey[]; baseUrl: string; postBase: string; fresh: Fresh; setFresh: (p: Partial<Fresh>) => void;
 }) {
   const url = `${postBase}/${inboxAddress(inbox)}`;
+  const full = fullInboxUrl(postBase, inbox);
   const live = (scope: KeyScope) => keys.some((k) => k.scope === scope && !k.revoked_at);
   const [method, setMethod] = useState<Method>(() => (inbox.signing_configured ? "signed" : live("hook") ? "url" : "key"));
   const [revoke, setRevoke] = useState<string | null>(null);
@@ -87,14 +88,18 @@ export function ConnectPanel({ inbox, keys, baseUrl, postBase, fresh, setFresh }
           <About heading title={browser ? "Add it to your site" : "Send messages to this inbox"}>
             {browser
               ? <>Post your form here. No key needed: only your websites are allowed. <Link to="?tab=rules" replace className="font-medium text-foreground underline underline-offset-4">Change who can post</Link></>
-              : "Pick what is sending. All three ways use this address."}
+              : "Pick what is sending. All three ways use these addresses."}
           </About>
         </Row>
-        <Row className="flex-nowrap gap-3 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-y-2.5">
-          <span className="font-mono text-[13px] font-semibold text-primary">POST</span>
-          <code className="min-w-0 flex-1 font-mono text-[12.5px] break-all max-sm:col-span-2 max-sm:row-start-2 max-sm:rounded-[10px] max-sm:bg-muted max-sm:p-2.5">{url}</code>
-          <CopyButton value={url} label="URL" size="sm" />
-        </Row>
+        {[{ label: "Short", value: url }, ...(inbox.short ? [{ label: "Full", value: full }] : [])].map((a) => (
+          <Row key={a.label} className="flex-nowrap gap-3 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-y-2.5">
+            <span className="font-mono text-[13px] font-semibold text-primary">POST</span>
+            {inbox.short && <span className="w-10 shrink-0 text-[13px] text-muted-foreground">{a.label}</span>}
+            <code className="min-w-0 flex-1 font-mono text-[12.5px] break-all max-sm:col-span-2 max-sm:row-start-2 max-sm:rounded-[10px] max-sm:bg-muted max-sm:p-2.5">{a.value}</code>
+            <CopyButton value={a.value} label={inbox.short ? `${a.label} URL` : "URL"} size="sm" />
+          </Row>
+        ))}
+        {inbox.short && <Row><p className="text-[13px] text-muted-foreground">Both addresses reach this inbox the same way. Use whichever you like.</p></Row>}
         {browser && <Row className="block"><IntegrationGuide inbox={inbox} postBase={postBase} hideUrl /></Row>}
         {!browser && (
           <Row className="grid gap-2.5 max-sm:grid-cols-1 sm:grid-cols-3" role="group" aria-label="What is sending?">

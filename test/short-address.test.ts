@@ -1,4 +1,4 @@
-// Short inbox addresses (address.ts): `/inbox/<short>` on the dashboard's host, the long `/v1/in/<uuid>` still working beside it.
+// Short inbox addresses (address.ts): `/inbox/<short>` on the dashboard's host, beside the full `/v1/in/<uuid>`, which works the same.
 
 import { getCookie, deleteCookie } from "hono/cookie";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -109,15 +109,15 @@ describe("posting to the short address", () => {
     expect(instance.body.instance.post_base).toBe(`${HOST}/inbox`);
   });
 
-  it("takes a form's post like the long address does, and the long address keeps working", async () => {
+  it("takes a form's post on the short and the full address alike", async () => {
     const w = await world();
     const a = await formInbox(w.user("alice"));
     expect((await w.form(`/inbox/${a.short}`, { message: "short" })).status).toBe(201);
     expect((await w.form(`/inbox/${a.short}/`, { message: "slash" })).status).toBe(201);
-    expect((await w.form(`/v1/in/${a.slug}`, { message: "long" })).status).toBe(201);
+    expect((await w.form(`/v1/in/${a.slug}`, { message: "full" })).status).toBe(201);
     expect((await w.form(`/v1/in/${a.short}`, { message: "short on the long path" })).status).toBe(201);
     expect((await w.form(`/v1/send/${a.slug}`, { message: "original" })).status).toBe(200);
-    expect((await w.form(`/inbox/${a.slug}`, { message: "long id on the short path" })).status).toBe(201);
+    expect((await w.form(`/inbox/${a.slug}`, { message: "full id on the short path" })).status).toBe(201);
     expect(count(w.raw, "SELECT COUNT(*) AS n FROM messages WHERE mapping_id = ? AND status = 'received'", a.id)).toBe(6);
     expect(w.assets).not.toHaveBeenCalled();
   });
@@ -211,7 +211,7 @@ describe("inboxes made before short addresses", () => {
        VALUES (?, ?, 'Old', 'browser', '', '', '', '["${SITE}"]', 0, 1, 1, ?)`,
     ).run(id as never, crypto.randomUUID() as never, user as never);
 
-  it("each get a different short address, once, and keep their long one", async () => {
+  it("each get a different short address, once, and keep their full one", async () => {
     const db = sqliteD1();
     await migrate(db.d1, OLD);
     for (let i = 0; i < 120; i++) insert(db.raw, `m${i}`);

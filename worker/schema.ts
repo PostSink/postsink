@@ -542,8 +542,8 @@ export async function addShardMap(db: D1Database): Promise<void> {
 }
 
 /**
- * Version 24: every inbox gets a short address (address.ts), the `/inbox/<short>` the dashboard shows. Its long address (`slug`)
- * stays and keeps working. Inboxes made before this get one here, a page at a time; the step only fills empty ones, so running it
+ * Version 24: every inbox gets a short address (address.ts), `/inbox/<short>`, beside its full one (`slug`), which is unchanged
+ * and works as before. Inboxes made before this get one here, a page at a time; the step only fills empty ones, so running it
  * again (an interrupted deploy) gives no inbox a second one. On a shard (`env.MAIN_DB` is another database), the new addresses go
  * in the shard map on the main database too, as a new inbox's do, so a post to one finds its shard (shards.ts).
  */

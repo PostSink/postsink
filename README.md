@@ -297,7 +297,7 @@ Pushing rebuilds your Worker, usually within a minute.
 
 ## Sending to an inbox
 
-An inbox is either **browser** (a public form on your website) or **server** (your backend). Pick per inbox. Each inbox has a short random address, `POST /inbox/<inbox id>`, shown in its *Connect* tab with a ready-made snippet. The id is 12 characters of lower-case letters and digits. Every inbox also has a long id (a UUID, under *Settings* as *Long ID*), and `POST /v1/in/<long id>`, the address inboxes had before short ones, keeps working, as does `/v1/in/<inbox id>`. The original `/v1/send/<long id>` works the same, except that it answers `200` where the others answer `201`.
+An inbox is either **browser** (a public form on your website) or **server** (your backend). Pick per inbox. Each inbox has two addresses that work exactly the same, both shown in its *Connect* tab: a short one, `POST /inbox/<inbox id>`, easy to read in a form (the id is 12 lower-case letters and digits), and a full one, `POST /v1/in/<full id>` (a UUID, under *Settings* as *Full ID*). Use either. `/v1/send/<full id>` works the same too, except that it answers `200` where the others answer `201`.
 
 ### Server mode: API key
 
@@ -361,7 +361,7 @@ When both are set the Worker verifies the Access JWT's signature, issuer, audien
 
 ### A separate address for your forms
 
-You can give inboxes their own host, like `in.example.com`, that takes posted messages and nothing else. Add it to the Worker as a custom domain, then add the variable `INGEST_HOST` with that host name. An inbox's address becomes `https://in.example.com/<inbox id>` (`/inbox/<inbox id>` and the old `/v1/in/<long id>` still work on both hosts), and the dashboard shows the new one. That host serves no dashboard, no pages and no reading API, so you can put it behind different rules from the dashboard's.
+You can give inboxes their own host, like `in.example.com`, that takes posted messages and nothing else. Add it to the Worker as a custom domain, then add the variable `INGEST_HOST` with that host name. An inbox's address becomes `https://in.example.com/<inbox id>` (`/inbox/<inbox id>` and `/v1/in/<full id>` work on both hosts too), and the dashboard shows the new one. That host serves no dashboard, no pages and no reading API, so you can put it behind different rules from the dashboard's.
 
 
 ### Master key

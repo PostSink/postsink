@@ -164,7 +164,7 @@ export async function getInboxBySlug(env: Env, slug: string): Promise<InternalIn
   // With shards, an address made since there were shards says whose it is, and so which shard it is on; any other is on main.
   const owner = env.TENANT === undefined ? await ownerOfAddress(env, slug) : null;
   const db = owner === null ? (env.TENANT === undefined ? mainDb(env) : env.DB) : (await accountEnv(env, owner)).DB;
-  // Either of an inbox's addresses: the short one the dashboard shows, or the long one forms made before it still post to.
+  // Either of an inbox's addresses, which work alike: the short one (address.ts) or the full one.
   const r = await db.prepare("SELECT * FROM mappings WHERE slug = ?1 OR short = ?1").bind(slug).first<InboxRow>();
   if (r) return rowToInbox(r);
   if (missing.size >= MISSING_KEEP) missing.clear();
