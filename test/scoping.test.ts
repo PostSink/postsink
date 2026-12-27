@@ -36,6 +36,7 @@ const FILTERS_ITSELF: Record<string, string> = {
   "function targetIds": "called only from /inboxes/:id routes, for the inbox they checked",
   "function createKey": "called for an inbox the caller just made or checked",
   "function ownMessageIds": "ownedMessages",
+  "function freshShort": "asks only whether any inbox has a new random id yet (SELECT 1), so it must look past the account; returns nothing of anyone's",
 };
 
 interface Piece { name: string; code: string }
