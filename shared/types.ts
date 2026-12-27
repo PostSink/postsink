@@ -58,11 +58,16 @@ export type InboxKind = "form" | "webhook" | "generic";
 /** Who sends the email copies. More ways to forward (chat, push) can sit beside these later. */
 export type ForwardProvider = "cloudflare" | "resend";
 
+/** The id to put in an inbox's address: the short one, or the long one where there is no short one yet. Both work. */
+export const inboxAddress = (inbox: { slug: string; short?: string | null }): string => inbox.short || inbox.slug;
+
 /** One inbox: a place where a form, a backend or a webhook delivers messages. Optionally forwards a copy by email. */
 export interface Inbox {
   id: string;
-  /** The random id in the public address `/v1/in/<slug>` (or the original `/v1/send/<slug>`). */
+  /** The random id in the long address `/v1/in/<slug>` (or the original `/v1/send/<slug>`), which keeps working. */
   slug: string;
+  /** The short id in the address the dashboard shows, `/inbox/<short>`. Null only before the database has been updated. */
+  short: string | null;
   name: string;
   description: string;
   status: InboxStatus;

@@ -43,7 +43,7 @@ instance.get("/instance", async (c) => {
     ...(mode === "password" || mode === "setup" ? { admin_password: adminPassword(env).status } : {}),
     base_url: new URL(c.req.url).origin,
     sign_out_everywhere: mode === "password" || (mode === "accounts" && !!env.EXTENSION?.signOutEverywhere),
-    post_base: env.INGEST_HOST ? `https://${env.INGEST_HOST.toLowerCase()}` : `${new URL(c.req.url).origin}/v1/in`,
+    post_base: env.INGEST_HOST ? `https://${env.INGEST_HOST.toLowerCase()}` : `${new URL(c.req.url).origin}/inbox`,
     // With a plan, nothing saved (or 0, forever) means the plan's own retention, which is what its purge keeps.
     default_retention_days: usage?.retention_limit_days ? Math.min(usage.retention_limit_days, (await getSavedRetention(env)) || usage.retention_limit_days) : await getDefaultRetention(env),
     email: { managed: !!env.EXTENSION?.email, ...(env.EXTENSION?.email?.from ? { from: env.EXTENSION.email.from(env) } : {}) },

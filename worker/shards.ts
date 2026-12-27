@@ -259,6 +259,16 @@ export async function claimAddress(env: Env, slug: string): Promise<void> {
   await mainDb(env).prepare("INSERT OR REPLACE INTO shard_inboxes (slug, account_id) VALUES (?, ?)").bind(slug, env.TENANT).run();
 }
 
+/**
+ * Takes a new short address in the map, only if no inbox has it yet: shards each keep their own index, so the map is the one
+ * place that sees them all. False if it was taken (then try another). Without shards, or for no account, there is nothing to take.
+ */
+export async function claimNewAddress(env: Env, address: string): Promise<boolean> {
+  if (env.TENANT === undefined || !isSharded(env)) return true;
+  const res = await mainDb(env).prepare("INSERT OR IGNORE INTO shard_inboxes (slug, account_id) VALUES (?, ?)").bind(address, env.TENANT).run();
+  return (res.meta.changes ?? 0) > 0;
+}
+
 /** Forgets a deleted inbox's address. */
 export async function releaseAddress(env: Env, slug: string): Promise<void> {
   if (env.TENANT === undefined || !isSharded(env)) return;

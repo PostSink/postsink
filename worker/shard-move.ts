@@ -210,7 +210,9 @@ async function deleteRows(db: D1Database, accountId: string, budget: number): Pr
 
 /** Puts every address of the account's inboxes in the map, so posts find it whichever shard it is on. */
 async function listAddresses(env: Env, from: D1Database, accountId: string): Promise<void> {
-  const slugs = (await from.prepare("SELECT slug FROM mappings WHERE user_id = ?").bind(accountId).all<{ slug: string }>()).results.map((r) => r.slug);
+  const rows = (await from.prepare("SELECT slug, short FROM mappings WHERE user_id = ?").bind(accountId).all<{ slug: string; short: string | null }>()).results;
+  // Both of each inbox's addresses: the long one and the short one (address.ts).
+  const slugs = rows.flatMap((r) => (r.short ? [r.slug, r.short] : [r.slug]));
   for (let i = 0; i < slugs.length; i += 500) {
     await mainDb(env).prepare("INSERT OR IGNORE INTO shard_inboxes (slug, account_id) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(slugs.slice(i, i + 500)), accountId).run();
   }

@@ -1,6 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CodeBlock, CopyButton } from "@/components/copy-button";
-import type { Inbox } from "@shared/types";
+import { inboxAddress, type Inbox } from "@shared/types";
 
 /** The address to POST to, with a copy button. */
 export function Endpoint({ url }: { url: string }) {
@@ -8,7 +8,7 @@ export function Endpoint({ url }: { url: string }) {
 }
 
 export function IntegrationGuide({ inbox, postBase, apiKey, hideUrl }: { inbox: Inbox; postBase: string; apiKey?: string | null; hideUrl?: boolean }) {
-  const url = `${postBase}/${inbox.slug}`;
+  const url = `${postBase}/${inboxAddress(inbox)}`;
   const key = apiKey ?? "cmfr_YOUR_API_KEY";
   const hp = inbox.honeypot_field;
 

@@ -7,13 +7,13 @@ import { Endpoint, IntegrationGuide } from "@/components/integration-guide";
 import { settingsButton } from "@/components/settings-panel";
 import { useInstance } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { Inbox } from "@shared/types";
+import { inboxAddress, type Inbox } from "@shared/types";
 
 interface Step { title: string; text?: ReactNode; show?: ReactNode }
 
 /** The steps for a website form, a service that sends webhooks, or a script, by what the inbox was made for. */
 function stepsFor(inbox: Inbox, postBase: string, signing: boolean): Step[] {
-  const address = <Endpoint url={`${postBase}/${inbox.slug}`} />;
+  const address = <Endpoint url={`${postBase}/${inboxAddress(inbox)}`} />;
   if (inbox.mode === "browser") {
     const sites = inbox.allowed_origins.map((o) => o.replace(/^https?:\/\//, ""));
     return [
@@ -39,7 +39,7 @@ function stepsFor(inbox: Inbox, postBase: string, signing: boolean): Step[] {
 
 export function ConnectSteps({ inbox }: { inbox: Inbox }) {
   const instance = useInstance().data?.instance;
-  const postBase = instance?.post_base ?? `${instance?.base_url ?? location.origin}/v1/in`;
+  const postBase = instance?.post_base ?? `${instance?.base_url ?? location.origin}/inbox`;
   const steps = stepsFor(inbox, postBase, !instance?.refused?.signing);
   return (
     <div className="space-y-6">

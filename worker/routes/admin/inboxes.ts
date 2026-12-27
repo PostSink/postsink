@@ -1,7 +1,8 @@
 // Inboxes, and the chat, push and webhook relays (destinations) on them.
 
 import { parseRules } from "../../match";
-import { claimAddress, releaseAddress } from "../../shards";
+import { claimAddress, claimNewAddress, releaseAddress } from "../../shards";
+import { newShortAddress } from "../../address";
 import { DESTINATION_TYPES, MAX_DESTINATIONS_PER_INBOX, deliverRow, noticeFrom, parseDestinationConfig, rowToDestination, sealConfig, type DestinationRow } from "../../destinations";
 import { Hono } from "hono";
 import type { Env } from "../../env";
@@ -32,6 +33,19 @@ async function withDefaultEmail(env: Env, input: InboxInput): Promise<InboxInput
   return (await forwardingProblem(env, offered)) ? input : offered;
 }
 
+/**
+ * A short address (address.ts) no inbox has: not on this database, and, with shards, taken in the map before the inbox is
+ * written, as the long address is. With 60 random bits a second try is all but never needed; the loop is there so it is never wrong.
+ */
+async function freshShort(env: Env): Promise<string> {
+  for (let tries = 0; ; tries++) {
+    const short = newShortAddress();
+    const here = await env.DB.prepare("SELECT 1 FROM mappings WHERE short = ?1 OR slug = ?1").bind(short).first();
+    if (!here && (await claimNewAddress(env, short))) return short;
+    if (tries >= 5) throw new Error("Couldn't find a free short address.");
+  }
+}
+
 inboxes.get("/inboxes", async (c) => {
   return c.json({ ok: true, inboxes: await listInboxesWithStats(c.env, { totals: c.req.query("totals") === "1" }) });
 });
@@ -58,15 +72,16 @@ inboxes.post("/inboxes", async (c) => {
   const now = Date.now();
   // With shards, the address is put in the map first, so a post to it finds this account's shard (shards.ts).
   await claimAddress(c.env, input.slug);
+  const short = await freshShort(c.env);
   // receiver_email / sender_domain / verified_at are legacy NOT NULL columns of the `mappings` table; see schema.ts.
   await c.env.DB.prepare(
-    `INSERT INTO mappings (id, slug, name, description, status, mode, kind, sender_email, sender_name, sender_domain, receiver_email, subject_template,
+    `INSERT INTO mappings (id, slug, short, name, description, status, mode, kind, sender_email, sender_name, sender_domain, receiver_email, subject_template,
        reply_to_field, forward_rules, forward_match, forward_enabled, forward_provider, forward_to, allowed_origins, honeypot_field, turnstile_secret, filters, rate_limit_max, rate_limit_window,
        daily_limit, retention_days, verified_at, created_at, updated_at, user_id, drop_response)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
   )
     .bind(
-      id, input.slug, input.name, input.description, input.status, input.mode, input.kind, input.sender_email, input.sender_name,
+      id, input.slug, short, input.name, input.description, input.status, input.mode, input.kind, input.sender_email, input.sender_name,
       input.sender_email.split("@")[1] ?? "", input.subject_template, input.reply_to_field, JSON.stringify(input.forward_rules), input.forward_match, input.forward_enabled ? 1 : 0,
       input.forward_provider, JSON.stringify(input.forward_to), JSON.stringify(input.allowed_origins), input.honeypot_field, await sealTurnstile(c.env, id, input.turnstile_secret ?? ""),
       JSON.stringify(input.filters), input.rate_limit_max, input.rate_limit_window, input.daily_limit, input.retention_days, now, now,
@@ -74,6 +89,7 @@ inboxes.post("/inboxes", async (c) => {
     )
     .run();
   forgetMissing(c.env, input.slug);
+  forgetMissing(c.env, short);
   if (input.honeypot_field) await setSpamTrap(c.env, id, input.honeypot_field);
   await saveFilterRules(c.env.DB, [{ id, mode: input.mode, replyToField: input.reply_to_field, filters: input.filters }]);
   let api_key: string | null = null;
@@ -140,6 +156,7 @@ inboxes.delete("/inboxes/:id", async (c) => {
     c.env.DB.prepare(`DELETE FROM mappings WHERE id = ? AND ${mine.sql}`).bind(id, ...mine.args),
   ]);
   await releaseAddress(c.env, inbox.slug);
+  if (inbox.short) await releaseAddress(c.env, inbox.short);
   return c.json({ ok: true });
 });
 

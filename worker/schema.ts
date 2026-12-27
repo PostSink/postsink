@@ -4,6 +4,7 @@ import { splitStatements } from "./sql";
 import init from "../migrations/0001_init.sql";
 import { convertToRules, filtersToRules } from "./legacy-rules";
 import { relayFailedSql } from "./relay-state";
+import { newShortAddress } from "./address";
 
 /**
  * The Worker creates/updates its own tables on first use, so the deploy needs no separate
@@ -19,7 +20,7 @@ import { relayFailedSql } from "./relay-state";
  * (`messages.mapping_id`, `api_keys.mapping_id`). Renaming it would mean dropping a table that other tables cascade
  * from, which is not worth the risk for a cosmetic change.
  */
-export const MIGRATIONS: { version: number; run: (db: D1Database) => Promise<void> }[] = [
+export const MIGRATIONS: { version: number; run: (db: D1Database, env?: Env) => Promise<void> }[] = [
   { version: 1, run: (db) => runStatements(db, splitStatements(init)) },
   { version: 2, run: migrateToInboxes },
   { version: 3, run: addForwardProvider },
@@ -43,6 +44,7 @@ export const MIGRATIONS: { version: number; run: (db: D1Database) => Promise<voi
   { version: 21, run: addHeldMessages },
   { version: 22, run: addBrowserPush },
   { version: 23, run: addShardMap },
+  { version: 24, run: addShortAddresses },
 ];
 
 const VERSION_KEY = "schema_version";
@@ -539,11 +541,37 @@ export async function addShardMap(db: D1Database): Promise<void> {
   ]);
 }
 
-export async function migrate(db: D1Database, migrations = MIGRATIONS, versionKey = VERSION_KEY): Promise<void> {
+/**
+ * Version 24: every inbox gets a short address (address.ts), the `/inbox/<short>` the dashboard shows. Its long address (`slug`)
+ * stays and keeps working. Inboxes made before this get one here, a page at a time; the step only fills empty ones, so running it
+ * again (an interrupted deploy) gives no inbox a second one. On a shard (`env.MAIN_DB` is another database), the new addresses go
+ * in the shard map on the main database too, as a new inbox's do, so a post to one finds its shard (shards.ts).
+ */
+export async function addShortAddresses(db: D1Database, env?: Env): Promise<void> {
+  if (!(await columnsOf(db, "mappings")).has("short")) await db.prepare("ALTER TABLE mappings ADD COLUMN short TEXT").run();
+  await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_mappings_short ON mappings(short)").run();
+  for (;;) {
+    const ids = (await db.prepare("SELECT id FROM mappings WHERE short IS NULL LIMIT 50").all<{ id: string }>()).results;
+    if (!ids.length) break;
+    await db.batch(ids.map((r) => db.prepare("UPDATE mappings SET short = ? WHERE id = ? AND short IS NULL").bind(newShortAddress(), r.id)));
+  }
+  const main = env?.MAIN_DB;
+  if (!main || main === db) return;
+  const rows = (await db.prepare("SELECT short, user_id FROM mappings WHERE user_id <> '' AND short IS NOT NULL").all<{ short: string; user_id: string }>()).results;
+  for (let i = 0; i < rows.length; i += 200) {
+    const page = rows.slice(i, i + 200).map((r) => [r.short, r.user_id]);
+    await main
+      .prepare("INSERT OR IGNORE INTO shard_inboxes (slug, account_id) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)")
+      .bind(JSON.stringify(page))
+      .run();
+  }
+}
+
+export async function migrate(db: D1Database, migrations = MIGRATIONS, versionKey = VERSION_KEY, env?: Env): Promise<void> {
   let version = await currentVersion(db, versionKey);
   for (const m of migrations) {
     if (m.version <= version) continue;
-    await m.run(db);
+    await m.run(db, env);
     await db
       .prepare(
         "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
@@ -556,7 +584,7 @@ export async function migrate(db: D1Database, migrations = MIGRATIONS, versionKe
 
 /** Core's tables, then the extension's, which have a version number of their own and live only in the main database. */
 async function migrateAll(env: Env): Promise<void> {
-  await migrate(env.DB);
+  await migrate(env.DB, MIGRATIONS, VERSION_KEY, env);
   const main = !env.MAIN_DB || env.MAIN_DB === env.DB;
   if (main && env.EXTENSION?.migrations) await migrate(env.DB, env.EXTENSION.migrations, "extension_schema_version");
 }

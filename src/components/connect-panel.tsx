@@ -12,7 +12,7 @@ import { About, choiceTile, Panel, Row, settingsButton } from "@/components/sett
 import { api, MAIL_KEYS, timeAgo, useApiMutation, useInstance } from "@/lib/api";
 import { useUiExtension } from "@/lib/extension";
 import { cn } from "@/lib/utils";
-import type { ApiKey, Inbox, KeyScope } from "@shared/types";
+import { inboxAddress, type ApiKey, type Inbox, type KeyScope } from "@shared/types";
 
 /** Things shown once. The page holds them, so switching tabs or views doesn't lose one before it is copied. */
 export interface Fresh { key: { value: string; scope: KeyScope } | null; secret: string | null }
@@ -32,7 +32,7 @@ const KEY_NAMES: Record<KeyScope, string> = { send: "Send", hook: "URL", read: "
 export function ConnectPanel({ inbox, keys, baseUrl, postBase, fresh, setFresh }: {
   inbox: Inbox; keys: ApiKey[]; baseUrl: string; postBase: string; fresh: Fresh; setFresh: (p: Partial<Fresh>) => void;
 }) {
-  const url = `${postBase}/${inbox.slug}`;
+  const url = `${postBase}/${inboxAddress(inbox)}`;
   const live = (scope: KeyScope) => keys.some((k) => k.scope === scope && !k.revoked_at);
   const [method, setMethod] = useState<Method>(() => (inbox.signing_configured ? "signed" : live("hook") ? "url" : "key"));
   const [revoke, setRevoke] = useState<string | null>(null);
@@ -142,7 +142,7 @@ export function ConnectPanel({ inbox, keys, baseUrl, postBase, fresh, setFresh }
         {keyRows("read")}
         {live("read") && (
           <Row className="block">
-            <pre className="overflow-x-auto rounded-xl bg-muted p-3.5 font-mono text-xs leading-relaxed">{`curl '${baseUrl}/v1/inbox/${inbox.slug}/messages?unread=1' \\\n  -H 'Authorization: Bearer YOUR_READ_KEY'\n\n# then mark one as read:\ncurl -X PATCH '${baseUrl}/v1/inbox/${inbox.slug}/messages/MESSAGE_ID' \\\n  -H 'Authorization: Bearer YOUR_READ_KEY' -H 'Content-Type: application/json' -d '{"read":true}'`}</pre>
+            <pre className="overflow-x-auto rounded-xl bg-muted p-3.5 font-mono text-xs leading-relaxed">{`curl '${baseUrl}/v1/inbox/${inboxAddress(inbox)}/messages?unread=1' \\\n  -H 'Authorization: Bearer YOUR_READ_KEY'\n\n# then mark one as read:\ncurl -X PATCH '${baseUrl}/v1/inbox/${inboxAddress(inbox)}/messages/MESSAGE_ID' \\\n  -H 'Authorization: Bearer YOUR_READ_KEY' -H 'Content-Type: application/json' -d '{"read":true}'`}</pre>
           </Row>
         )}
       </Panel>

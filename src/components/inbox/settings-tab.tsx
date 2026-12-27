@@ -8,7 +8,7 @@ import { About, Panel, Row, settingsButton, settingsField } from "@/components/s
 import { useInstance } from "@/lib/api";
 import { KINDS } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
-import type { Inbox, InboxKind } from "@shared/types";
+import { inboxAddress, type Inbox, type InboxKind } from "@shared/types";
 
 export function Labelled({ label, help, children }: { label: string; help?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -39,9 +39,15 @@ export function SettingsTab({ inbox, d, set, onDelete }: { inbox: Inbox; d: Draf
           <Labelled label="Description"><Input className={settingsField} placeholder="Optional" value={d.description} onChange={(e) => set({ description: e.target.value })} /></Labelled>
         </Row>
         <Row>
-          <div className="min-w-0"><span className="font-semibold">Inbox ID</span> <code className="text-[13px] break-all text-muted-foreground">{inbox.slug}</code></div>
-          <CopyButton value={inbox.slug} label="Inbox ID" size="sm" />
+          <div className="min-w-0"><span className="font-semibold">Inbox ID</span> <code className="text-[13px] break-all text-muted-foreground">{inboxAddress(inbox)}</code></div>
+          <CopyButton value={inboxAddress(inbox)} label="Inbox ID" size="sm" />
         </Row>
+        {inbox.short && (
+          <Row>
+            <div className="min-w-0"><span className="font-semibold">Long ID</span> <code className="text-[13px] break-all text-muted-foreground">{inbox.slug}</code><p className="text-[13px] text-muted-foreground">Addresses made with it keep working.</p></div>
+            <CopyButton value={inbox.slug} label="Long ID" size="sm" />
+          </Row>
+        )}
       </Panel>
 
       <Panel>
