@@ -7,13 +7,18 @@ import { Endpoint, IntegrationGuide } from "@/components/integration-guide";
 import { settingsButton } from "@/components/settings-panel";
 import { useInstance } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { Inbox } from "@shared/types";
+import { fullInboxUrl, inboxAddress, type Inbox } from "@shared/types";
 
 interface Step { title: string; text?: ReactNode; show?: ReactNode }
 
 /** The steps for a website form, a service that sends webhooks, or a script, by what the inbox was made for. */
 function stepsFor(inbox: Inbox, postBase: string, signing: boolean): Step[] {
-  const address = <Endpoint url={`${postBase}/${inbox.slug}`} />;
+  const address = (
+    <div className="space-y-2">
+      <Endpoint url={`${postBase}/${inboxAddress(inbox)}`} />
+      {inbox.short && <Endpoint url={fullInboxUrl(postBase, inbox)} />}
+    </div>
+  );
   if (inbox.mode === "browser") {
     const sites = inbox.allowed_origins.map((o) => o.replace(/^https?:\/\//, ""));
     return [
@@ -24,7 +29,7 @@ function stepsFor(inbox: Inbox, postBase: string, signing: boolean): Step[] {
   }
   if (inbox.kind === "webhook") {
     return [
-      { title: "Copy this inbox’s address", show: address },
+      { title: "Copy one of this inbox’s addresses", text: "Short or full, both work the same.", show: address },
       { title: "Get a key or a signing secret", text: signing ? "Under Connect. Use a signing secret for GitHub, Stripe and others that ask for one, and a URL key for a service that only takes an address." : "Under Connect. Make a URL key, which becomes part of the address you give the service." },
       { title: "Add the webhook in the service", text: "Look for “Webhooks” in its settings. Paste the address, choose JSON if it asks, and pick the events you want." },
       { title: "Let the service send something", text: "The first event shows up here." },
@@ -39,7 +44,7 @@ function stepsFor(inbox: Inbox, postBase: string, signing: boolean): Step[] {
 
 export function ConnectSteps({ inbox }: { inbox: Inbox }) {
   const instance = useInstance().data?.instance;
-  const postBase = instance?.post_base ?? `${instance?.base_url ?? location.origin}/v1/in`;
+  const postBase = instance?.post_base ?? `${instance?.base_url ?? location.origin}/inbox`;
   const steps = stepsFor(inbox, postBase, !instance?.refused?.signing);
   return (
     <div className="space-y-6">

@@ -57,7 +57,7 @@ export default function InboxWizard() {
 
   const create = useApiMutation((body: unknown) => api<{ inbox: Inbox; api_key: string | null }>("/inboxes", { method: "POST", body }), [...MAIL_KEYS, ["instance"]]);
   const err = validate(d, site);
-  const postBase = instance?.instance.post_base ?? `${location.origin}/v1/in`;
+  const postBase = instance?.instance.post_base ?? `${location.origin}/inbox`;
   const current = done ? steps.length : 0;
 
   const save = async () => {

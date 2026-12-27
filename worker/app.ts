@@ -49,8 +49,19 @@ function isApiPath(pathname: string): boolean {
   return pathname.startsWith("/api/") || pathname.startsWith("/v1/");
 }
 
+/**
+ * An inbox's short address, `/inbox/<id>` (address.ts), as the ingest path it stands for; null for any other path. It is the
+ * same request as one to `/v1/in/<id>`, so origins, Turnstile, the honeypot, rules, rate and flood limits and relays all apply alike.
+ */
+export function inboxPath(pathname: string): string | null {
+  const m = /^\/inbox\/([\w.-]{1,64})\/?$/.exec(pathname);
+  return m ? `/v1/in/${m[1]}` : null;
+}
+
 /** The posting address on the ingest host, as the ordinary ingest path; null for anything that host doesn't serve. */
 export function ingestPath(pathname: string): string | null {
+  const inbox = inboxPath(pathname);
+  if (inbox) return inbox;
   const short = /^\/([\w.-]{1,64})\/?$/.exec(pathname);
   if (short) return `/v1/in/${short[1]}`;
   const long = /^(\/v1\/(?:in|send)\/[\w.-]{1,64})\/?$/.exec(pathname);
@@ -74,6 +85,10 @@ export function createWorker(extension?: Extension) {
         url.pathname = path;
         request = new Request(url, request);
       }
+    } else if (inboxPath(url.pathname)) {
+      // An inbox's short address on the dashboard's host: handled as its `/v1/in/` address, ahead of the dashboard's pages.
+      url.pathname = inboxPath(url.pathname)!;
+      request = new Request(url, request);
     } else if (!isApiPath(url.pathname)) return extension?.page ? extension.page(request, extended(env)) : env.ASSETS.fetch(request);
     try {
       await ensureSchema(extended(env));

@@ -58,11 +58,22 @@ export type InboxKind = "form" | "webhook" | "generic";
 /** Who sends the email copies. More ways to forward (chat, push) can sit beside these later. */
 export type ForwardProvider = "cloudflare" | "resend";
 
+/** The id for an inbox's short address: its short id, or its full one where there is no short one yet. */
+export const inboxAddress = (inbox: { slug: string; short?: string | null }): string => inbox.short || inbox.slug;
+
+/**
+ * An inbox's full address, `/v1/in/<slug>`, on the same host as `postBase`. Every inbox has it and it works exactly as the short
+ * one does; the dashboard shows both, so either can be used.
+ */
+export const fullInboxUrl = (postBase: string, inbox: { slug: string }): string => `${new URL(postBase).origin}/v1/in/${inbox.slug}`;
+
 /** One inbox: a place where a form, a backend or a webhook delivers messages. Optionally forwards a copy by email. */
 export interface Inbox {
   id: string;
-  /** The random id in the public address `/v1/in/<slug>` (or the original `/v1/send/<slug>`). */
+  /** The random id in the full address `/v1/in/<slug>` (and `/v1/send/<slug>`). */
   slug: string;
+  /** The id in the short address, `/inbox/<short>`. Both addresses work alike. Null only before the database has been updated. */
+  short: string | null;
   name: string;
   description: string;
   status: InboxStatus;

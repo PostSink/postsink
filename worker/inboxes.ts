@@ -15,6 +15,8 @@ import { accountEnv, mainDb, ownerOfAddress } from "./shards";
 export interface InboxRow {
   id: string;
   slug: string;
+  /** The short address (address.ts); null only on a row a migration hasn't reached. */
+  short: string | null;
   name: string;
   description: string;
   status: "active" | "paused";
@@ -61,6 +63,7 @@ export function rowToInbox(r: InboxRow): InternalInbox {
   return {
     id: r.id,
     slug: r.slug,
+    short: r.short ?? null,
     name: r.name,
     description: r.description,
     status: r.status,
@@ -161,7 +164,8 @@ export async function getInboxBySlug(env: Env, slug: string): Promise<InternalIn
   // With shards, an address made since there were shards says whose it is, and so which shard it is on; any other is on main.
   const owner = env.TENANT === undefined ? await ownerOfAddress(env, slug) : null;
   const db = owner === null ? (env.TENANT === undefined ? mainDb(env) : env.DB) : (await accountEnv(env, owner)).DB;
-  const r = await db.prepare("SELECT * FROM mappings WHERE slug = ?").bind(slug).first<InboxRow>();
+  // Either of an inbox's addresses, which work alike: the short one (address.ts) or the full one.
+  const r = await db.prepare("SELECT * FROM mappings WHERE slug = ?1 OR short = ?1").bind(slug).first<InboxRow>();
   if (r) return rowToInbox(r);
   if (missing.size >= MISSING_KEEP) missing.clear();
   missing.set(slug, Date.now() + MISSING_FOR_MS);

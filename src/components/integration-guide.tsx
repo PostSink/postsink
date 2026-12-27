@@ -1,6 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CodeBlock, CopyButton } from "@/components/copy-button";
-import type { Inbox } from "@shared/types";
+import { fullInboxUrl, inboxAddress, type Inbox } from "@shared/types";
 
 /** The address to POST to, with a copy button. */
 export function Endpoint({ url }: { url: string }) {
@@ -8,7 +8,7 @@ export function Endpoint({ url }: { url: string }) {
 }
 
 export function IntegrationGuide({ inbox, postBase, apiKey, hideUrl }: { inbox: Inbox; postBase: string; apiKey?: string | null; hideUrl?: boolean }) {
-  const url = `${postBase}/${inbox.slug}`;
+  const url = `${postBase}/${inboxAddress(inbox)}`;
   const key = apiKey ?? "cmfr_YOUR_API_KEY";
   const hp = inbox.honeypot_field;
 
@@ -16,6 +16,7 @@ export function IntegrationGuide({ inbox, postBase, apiKey, hideUrl }: { inbox: 
     return (
       <div className="space-y-3">
         {!hideUrl && <Endpoint url={url} />}
+        {!hideUrl && inbox.short && <Endpoint url={fullInboxUrl(postBase, inbox)} />}
         <Tabs defaultValue="curl">
           <TabsList><TabsTrigger value="curl">curl</TabsTrigger><TabsTrigger value="node">Node / Workers</TabsTrigger><TabsTrigger value="python">Python</TabsTrigger></TabsList>
           <TabsContent value="curl"><CodeBlock title="shell" code={`curl -X POST '${url}' \\\n  -H 'Authorization: Bearer ${key}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"title":"Nightly report","message":"All 42 checks passed.","status":"ok"}'`} /></TabsContent>
@@ -54,6 +55,7 @@ form.addEventListener("submit", async (e) => {
   return (
     <div className="space-y-3">
       {!hideUrl && <Endpoint url={url} />}
+        {!hideUrl && inbox.short && <Endpoint url={fullInboxUrl(postBase, inbox)} />}
       {!hideUrl && sites.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span>Works on</span>

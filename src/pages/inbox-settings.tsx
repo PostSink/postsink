@@ -60,7 +60,7 @@ export default function InboxSettings() {
   const set = (p: Partial<Draft>) => setEdits((x) => ({ ...x, ...p }));
   const dirty = JSON.stringify(editable(d)) !== JSON.stringify(editable(saved));
   const baseUrl = instance?.instance.base_url ?? location.origin;
-  const postBase = instance?.instance.post_base ?? `${baseUrl}/v1/in`;
+  const postBase = instance?.instance.post_base ?? `${baseUrl}/inbox`;
   const rules = ruleData?.rules ?? [];
   const targets = targetsOf(m, data!.destinations ?? []);
   const counts: Record<string, number> = { rules: rules.length + (m.mode === "browser" ? 1 : 0), relays: targets.length };
