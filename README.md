@@ -437,3 +437,10 @@ extension, `worker/extension.ts`) can spread those accounts over several D1 data
 - Attachments/file uploads are intentionally ignored.
 
 MIT licensed.
+
+## Support
+
+If PostSink helps you, you can buy me a coffee on Ko-fi or sponsor the work on GitHub.
+
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-buy_me_a_coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/codewrath)
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub_Sponsors-sponsor-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/HarshalKudale)
