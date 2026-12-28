@@ -16,7 +16,7 @@ import type { SigningScheme } from "../shared/types";
  *  - hmac_sha256: hex HMAC-SHA256 of the raw body (optionally prefixed `sha256=`) in one of `HMAC_HEADERS`. This is what
  *              Razorpay sends. No timestamp, so a captured request can be replayed.
  */
-export const SIGNING_SCHEMES: Exclude<SigningScheme, "">[] = ["github", "standard", "stripe", "hmac_sha256"];
+export const SIGNING_SCHEMES: Exclude<SigningScheme, "">[] = ["github", "standard", "stripe", "hmac_sha256", "shopify"];
 export const HMAC_HEADERS = ["x-razorpay-signature", "x-signature-256", "x-signature", "x-webhook-signature"];
 export const TIMESTAMP_TOLERANCE_SEC = 300;
 /** Signed bodies get a larger cap than plain ones (real GitHub payloads often pass 64 KiB), and they can't be truncated: the signature covers all of it. */
@@ -29,6 +29,7 @@ export function signatureHeaderPresent(scheme: SigningScheme, h: Headers): boole
     case "github": return h.has("x-hub-signature-256");
     case "stripe": return h.has("stripe-signature");
     case "hmac_sha256": return HMAC_HEADERS.some((name) => h.has(name));
+    case "shopify": return h.has("x-shopify-hmac-sha256");
     default: return h.has("webhook-signature");
   }
 }
@@ -51,7 +52,7 @@ function base64ToBytes(b64: string): Uint8Array | null {
 
 /** The HMAC key bytes for a stored secret, or null when the secret isn't valid for the scheme. */
 export function keyBytes(scheme: SigningScheme, secret: string): Uint8Array | null {
-  if (scheme === "github" || scheme === "hmac_sha256") return secret ? enc.encode(secret) : null;
+  if (scheme === "github" || scheme === "hmac_sha256" || scheme === "shopify") return secret ? enc.encode(secret) : null;
   if (scheme === "stripe") return /^whsec_[A-Za-z0-9]{16,}$/.test(secret) ? enc.encode(secret) : null;
   if (!secret.startsWith("whsec_")) return null;
   const k = base64ToBytes(secret.slice(6));
@@ -101,6 +102,18 @@ export async function verifySignature(scheme: SigningScheme, secret: string, hea
     const m = /^(?:sha256=)?([0-9a-f]{64})$/i.exec(headers.get(name) ?? "");
     const sig = m ? hexToBytes(m[1]) : null;
     if (!sig) return { ok: false, reason: "Missing or malformed signature header." };
+    return (await macMatches(key, sig, body)) ? { ok: true } : { ok: false, reason: "Signature mismatch." };
+  }
+
+  if (scheme === "shopify") {
+    const value = headers.get("x-shopify-hmac-sha256") ?? "";
+    if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) {
+      return { ok: false, reason: "Missing or malformed X-Shopify-Hmac-SHA256 header." };
+    }
+    const sig = base64ToBytes(value);
+    if (!sig || sig.length !== 32) {
+      return { ok: false, reason: "Malformed X-Shopify-Hmac-SHA256 header." };
+    }
     return (await macMatches(key, sig, body)) ? { ok: true } : { ok: false, reason: "Signature mismatch." };
   }
 

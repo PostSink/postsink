@@ -34,7 +34,7 @@ export interface View {
 /** What the sender says happened, from its event header: "github:issues", "gitlab:Push Hook". Only used for display. */
 export function eventOf(headers: Record<string, string>, authVia: string | null): string | null {
   if (authVia === "origin") return null; // a website visitor can put anything in a header
-  for (const [source, name] of [["github", "x-github-event"], ["gitlab", "x-gitlab-event"]]) {
+  for (const [source, name] of [["github", "x-github-event"], ["gitlab", "x-gitlab-event"], ["shopify", "x-shopify-topic"]]) {
     const value = cleanLine(headers[name] ?? "", 50);
     if (value) return `${source}:${value}`;
   }
