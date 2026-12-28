@@ -39,7 +39,7 @@ keys.put("/inboxes/:id/signing", async (c) => {
   if (refused) return refused;
   const pasted = typeof body?.secret === "string" ? body.secret.trim() : "";
   // Stripe makes its own secret: there is nothing to generate on this side.
-  if (!pasted && known === "stripe") return err(c, 400, "validation", "Paste the signing secret Stripe shows for the endpoint (whsec_…).", "secret");
+  if (!pasted && (known === "stripe" || known === "shopify")) return err(c, 400, "validation", known === "shopify" ? "Paste your Shopify app client secret." : "Paste the signing secret Stripe shows for the endpoint (whsec_…).", "secret");
   if (pasted && !validSecret(known, pasted)) return err(c, 400, "validation", known === "standard" ? "That isn't a valid signing secret. It should look like whsec_ followed by base64." : known === "stripe" ? "That isn't a Stripe signing secret. It starts with whsec_." : "That secret isn't usable.", "secret");
   const secret = pasted || generateSigningSecret(known);
   const mine = ownedBy(c.env);

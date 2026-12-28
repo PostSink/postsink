@@ -182,8 +182,8 @@ export interface Destination {
   created_at: number;
 }
 
-/** How a server inbox verifies signed webhooks: none, GitHub, Standard Webhooks, Stripe, or a plain HMAC-SHA256 of the body. */
-export type SigningScheme = "" | "github" | "standard" | "stripe" | "hmac_sha256";
+/** How a server inbox verifies signed webhooks: none, GitHub, Standard Webhooks, Stripe, Shopify, or a plain HMAC-SHA256 of the body. */
+export type SigningScheme = "" | "github" | "standard" | "stripe" | "hmac_sha256" | "shopify";
 
 export interface ApiKey {
   id: string;

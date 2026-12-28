@@ -4,7 +4,7 @@ import { githubView, payloadStats, scalarFacts, searchPayload, sourceOf, toData,
 import { formatOf, previewOf as listPreview } from "../src/lib/message";
 import type { MessageRecord } from "../shared/types";
 import { previewOf } from "../worker/storage";
-import { viewRow, type SourceRow } from "../worker/view";
+import { eventOf, viewRow, type SourceRow } from "../worker/view";
 import { getInboxById } from "../worker/inboxes";
 import { ingest } from "../worker/routes/ingest";
 import { migrate } from "../worker/schema";
@@ -24,6 +24,8 @@ describe("what a message is", () => {
   it("tells a person's message, a GitHub event, structured data and plain fields apart", () => {
     expect(sourceOf(msg([["message", '{"a":1}']], { auth_via: "origin", inbox_kind: "generic" }))).toBe("form");
     expect(sourceOf(msg(opened, { event: "github:issues" }))).toBe("github");
+    expect(eventOf({ "x-shopify-topic": "orders/create" }, "signature")).toBe("shopify:orders/create");
+    expect(eventOf({ "x-shopify-topic": "orders/create" }, "origin")).toBeNull();
     // Anyone can fake GitHub's headers on a public form.
     expect(sourceOf(msg(opened, { auth_via: "origin", event: "github:issues", user_agent: "GitHub-Hookshot/abc" }))).toBe("form");
     expect(sourceOf(msg(opened, { user_agent: "GitHub-Hookshot/abc" }))).toBe("github");

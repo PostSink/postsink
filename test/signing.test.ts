@@ -21,8 +21,10 @@ const GH_SIG = "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8
 const ghHeaders = (sig: string) => new Headers({ "x-hub-signature-256": sig });
 const gh = (secret: string, body: string | Buffer) => "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
 
-/** Standard Webhooks, computed with node:crypto from the spec's formula rather than with the code under test. */
+/** Shopify HMAC-SHA256, Base64-encoded, computed independently with node:crypto. */
+const shopify = (secret: string, body: string | Buffer) => createHmac("sha256", secret).update(body).digest("base64");
 const STD_SECRET = "whsec_" + Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
+/** Standard Webhooks, computed with node:crypto from the spec's formula rather than with the code under test. */
 function std(secret: string, id: string, ts: number, body: string | Buffer) {
   const key = Buffer.from(secret.slice(6), "base64");
   const sig = createHmac("sha256", key).update(Buffer.concat([Buffer.from(`${id}.${ts}.`), Buffer.from(body)])).digest("base64");
@@ -47,6 +49,34 @@ describe("GitHub-style signatures", () => {
     expect((await verifySignature("github", GH_SECRET, ghHeaders(gh(GH_SECRET, bytes)), bytes)).ok).toBe(true);
     const reserialised = enc.encode(JSON.stringify(JSON.parse(raw)));
     expect((await verifySignature("github", GH_SECRET, ghHeaders(gh(GH_SECRET, bytes)), reserialised)).ok).toBe(false);
+  });
+});
+
+describe("Shopify signatures", () => {
+  const secret = "shopify-app-client-secret";
+  const body = '{"id":123,"topic":"orders/create"}';
+
+  it("accepts Base64 HMAC-SHA256 of the raw body", async () => {
+    const headers = new Headers({ "x-shopify-hmac-sha256": shopify(secret, body) });
+    expect((await verifySignature("shopify", secret, headers, enc.encode(body))).ok).toBe(true);
+  });
+
+  it("rejects tampered bodies, wrong secrets, missing and malformed signatures", async () => {
+    const headers = new Headers({ "x-shopify-hmac-sha256": shopify(secret, body) });
+    expect((await verifySignature("shopify", secret, headers, enc.encode(body + " "))).ok).toBe(false);
+    expect((await verifySignature("shopify", "wrong-secret", headers, enc.encode(body))).ok).toBe(false);
+    expect((await verifySignature("shopify", secret, new Headers(), enc.encode(body))).ok).toBe(false);
+    for (const bad of ["", "abc", "A".repeat(44), "A".repeat(43) + "!", shopify(secret, body).slice(0, -1)]) {
+      expect((await verifySignature("shopify", secret, new Headers({ "x-shopify-hmac-sha256": bad }), enc.encode(body))).ok).toBe(false);
+    }
+  });
+
+  it("verifies the exact raw request bytes", async () => {
+    const raw = Buffer.from("{ \"name\" : \"Zoë 日本語\", \"n\": 1 }");
+    const headers = new Headers({ "x-shopify-hmac-sha256": shopify(secret, raw) });
+    expect((await verifySignature("shopify", secret, headers, raw)).ok).toBe(true);
+    const reserialized = enc.encode(JSON.stringify(JSON.parse(raw.toString())));
+    expect((await verifySignature("shopify", secret, headers, reserialized)).ok).toBe(false);
   });
 });
 
@@ -90,7 +120,7 @@ describe("Standard Webhooks signatures", () => {
   });
 });
 
-async function setup(scheme: "github" | "standard", secret: string) {
+async function setup(scheme: "github" | "standard" | "shopify", secret: string) {
   const { d1, raw } = sqliteD1();
   await migrate(d1);
   const env = { DB: d1 } as unknown as Env;
@@ -115,6 +145,24 @@ describe("signed webhooks into an inbox", () => {
     expect(res.status).toBe(200);
     expect(count()).toBe(1);
     expect((raw.prepare("SELECT auth_via FROM messages").get() as { auth_via: string }).auth_via).toBe("signature");
+  });
+
+  it("Shopify: valid signature stores the message and records how it arrived", async () => {
+    const { post, count, raw } = await setup("shopify", "shopify-secret");
+    const body = JSON.stringify({ id: 123, email: "buyer@example.com" });
+    const res = await post(body, { "x-shopify-hmac-sha256": shopify("shopify-secret", body), "x-shopify-topic": "orders/create" });
+    expect(res.status).toBe(200);
+    expect(count()).toBe(1);
+    expect((raw.prepare("SELECT auth_via FROM messages").get() as { auth_via: string }).auth_via).toBe("signature");
+  });
+
+  it("Shopify: invalid signature stores nothing", async () => {
+    const { post, count } = await setup("shopify", "shopify-secret");
+    const body = JSON.stringify({ id: 123 });
+    const res = await post(body, { "x-shopify-hmac-sha256": shopify("wrong-secret", body), "x-shopify-topic": "orders/create" });
+    expect(res.status).toBe(401);
+    expect(await code(res)).toBe("invalid_signature");
+    expect(count()).toBe(0);
   });
 
   it("a bad signature is final: it doesn't fall back to a valid API key, and stores nothing", async () => {
