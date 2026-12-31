@@ -31,15 +31,15 @@ export function MessageRow({ m, to, active, checked, selecting, categories, onCh
       <Item asChild size="sm" variant={active ? "outline" : checked ? "muted" : "default"}>
         <Link to={to} aria-current={active || undefined} data-unread={unread || undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onOpen(); }}>
           <ItemHeader>
-            <ItemTitle>{selecting ? <Checkbox checked={checked} onClick={own(onCheck)} aria-label={`Select ${title}`} /> : <SourceIcon type={m.source_type} className="size-4 shrink-0" />}<span className="truncate">{title}</span></ItemTitle>
+            <ItemTitle>{selecting ? <Checkbox checked={checked} onClick={own(onCheck)} aria-label={`Select ${title}`} /> : <SourceIcon type={m.source_type} className="size-4 shrink-0" />}<span className="line-clamp-1 wrap-anywhere">{title}</span></ItemTitle>
             <ItemActions>
-              <time className="text-xs text-muted-foreground" dateTime={new Date(m.created_at).toISOString()}>{listTime(m.created_at)}</time>
+              <time className="text-xs whitespace-nowrap text-muted-foreground" dateTime={new Date(m.created_at).toISOString()}>{listTime(m.created_at)}</time>
               {!spam && !m.trashed && (
                 <Button type="button" variant="ghost" size="icon-xs" aria-label={m.starred ? "Remove star" : "Star"} aria-pressed={m.starred} title={m.starred ? "Remove star" : "Star"} onClick={own(onStar)}>{m.starred ? <RiStarFill /> : <RiStarLine />}</Button>
               )}
             </ItemActions>
           </ItemHeader>
-          <ItemContent><ItemDescription>{previewOf(m) || "—"}</ItemDescription></ItemContent>
+          <ItemContent><ItemDescription><span className="wrap-anywhere">{previewOf(m) || "—"}</span></ItemDescription></ItemContent>
           {(unread || failed || m.is_test || spam || chips.length > 0) && (
             <ItemFooter>
               <div className="flex flex-wrap gap-1">

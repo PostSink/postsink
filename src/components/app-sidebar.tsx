@@ -19,9 +19,10 @@ export const MAIL_TITLES: Record<Exclude<View, "insights">, string> = { messages
 const FOLDERS: [Exclude<View, "insights">, RemixiconComponentType][] = [["messages", RiInboxLine], ["starred", RiStarLine], ["archived", RiArchiveLine], ["spam", RiSpamLine], ["trash", RiDeleteBinLine], ["failed", RiAlertLine]];
 
 function NavItem({ to, name, icon, active, count = 0, ...rest }: { to: string; name: string; icon: React.ReactNode; active: boolean; count?: number } & { "data-tour"?: string }) {
+  const { isMobile } = useSidebar();
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip={count ? `${name}, ${countLabel(count)}` : name}>
+      <SidebarMenuButton asChild size={isMobile ? "lg" : "default"} isActive={active} tooltip={count ? `${name}, ${countLabel(count)}` : name}>
         <Link to={to} aria-current={active ? "page" : undefined} aria-label={count ? `${name}, ${count}` : name} {...rest}>{icon}<span>{name}</span></Link>
       </SidebarMenuButton>
       {count > 0 && <SidebarMenuBadge aria-hidden>{countLabel(count)}</SidebarMenuBadge>}

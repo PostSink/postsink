@@ -10,10 +10,10 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CopyButton } from "@/components/copy-button";
+import { FactList } from "@/components/data-list";
 import { CategorizeMenu, SimilarDrawer } from "@/components/categorize";
 import { CategoryChip } from "@/components/category";
 import { SourceIcon } from "@/components/source-icon";
@@ -141,7 +141,7 @@ function Reader({ m, log, backLabel, onClose }: { m: MessageRecord; log: Deliver
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div role="toolbar" aria-label="Post actions" className="flex shrink-0 items-center gap-1 border-b p-4">
-        <div className="min-w-0 flex-1 md:hidden"><Button variant="ghost" size="sm" onClick={onClose} aria-label="Back to the list"><RiArrowLeftSLine />{backLabel}</Button></div>
+        <div className="min-w-0 flex-1 xl:hidden"><Button variant="ghost" size="sm" onClick={onClose} aria-label="Back to the list"><RiArrowLeftSLine />{backLabel}</Button></div>
         {trashed ? (
           <>
             <Tool label="Restore" onClick={() => void restore()} disabled={patch.isPending}><RiArrowGoBackLine /></Tool>
@@ -205,7 +205,7 @@ function Reader({ m, log, backLabel, onClose }: { m: MessageRecord; log: Deliver
 
           <Card>
             <CardHeader><CardTitle>Details</CardTitle></CardHeader>
-            <CardContent><Table aria-label="Post details"><TableBody>{cells.map(([k, v]) => <TableRow key={k}><TableHead scope="row">{k}</TableHead><TableCell>{v}</TableCell></TableRow>)}</TableBody></Table></CardContent>
+            <CardContent><FactList label="Post details" facts={cells} /></CardContent>
           </Card>
 
           <Card>

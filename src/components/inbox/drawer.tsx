@@ -7,7 +7,7 @@ export function Drawer({ open, onClose, title, about, children, footer }: { open
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent {...(about ? {} : { "aria-describedby": undefined })}>
         <SheetHeader><SheetTitle>{title}</SheetTitle>{about && <SheetDescription>{about}</SheetDescription>}</SheetHeader>
-        <div className="grid flex-1 auto-rows-min gap-6 overflow-y-auto px-4">{children}</div>
+        <div className="grid flex-1 auto-rows-min grid-cols-1 gap-6 overflow-y-auto px-4">{children}</div>
         <SheetFooter>{footer}</SheetFooter>
       </SheetContent>
     </Sheet>

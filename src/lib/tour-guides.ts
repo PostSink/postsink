@@ -7,6 +7,8 @@ import type { TourGuide } from "@shared/tour";
 export interface TourStepContext {
   /** A phone-sized window, where the sidebar is a menu that opens over the page. */
   phone: boolean;
+  /** Wide enough for the open post to be beside the list (pages/mail.tsx). */
+  beside: boolean;
 }
 
 export interface TourStep {
@@ -26,7 +28,7 @@ export const GUIDES: Record<TourGuide, TourStep[]> = {
   main: [
     { title: "Your inbox is set up", body: "Here is a quick look at where things are. Use Next to go on, or Skip to close it. You can take this tour again from your account menu." },
     { target: "messages-list", title: "All Posts", body: "Everything sent to your address shows up here, newest first: forms, webhooks and scripts together. Archived posts, spam and trash have their own places." },
-    { target: "reader", optional: true, when: (c) => !c.phone, title: "Reading a post", body: "The post you open shows here, with what was sent and what happened to it." },
+    { target: "reader", optional: true, when: (c) => c.beside, title: "Reading a post", body: "The post you open shows here, with what was sent and what happened to it." },
     { target: "folders", sidebar: true, title: "Folders", body: "Starred, Archived, Spam and Trash keep posts out of the way. Relay failed lists posts whose copy to email or another service didn’t go through." },
     { target: "categories", sidebar: true, title: "Categories", body: "Labels for your posts. Rules add them, or you do: pick a few posts, press Categorize, and PostSink can file every post like them." },
     { target: "inbox-settings-link", sidebar: true, title: "Inbox settings", body: "What may post here, the rules, where posts are relayed, and your categories. It stays at the bottom, with Insights." },

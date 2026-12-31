@@ -166,8 +166,9 @@ export function RuleDrawer({ inboxId, initial, targets, sources, categories, onC
 
       <FieldSet data-tour="rule-when">
         <FieldLegend>When</FieldLegend>
-        <Segmented label="Match" value={d.match_type} onChange={(match_type) => { set({ match_type }); setPicking(null); }}
-          options={d.stage === "relay" || (d.stage === "categorize" && d.sort === "label") ? [["all", "All match"], ["any", "Any matches"], ["everything", "Every post"]] : [["all", "All match"], ["any", "Any matches"]]} />
+        {/* A fieldset is never narrower than what is in it, so the choices are kept from counting: they scroll instead. */}
+        <div className="w-0 min-w-full"><Segmented label="Match" value={d.match_type} onChange={(match_type) => { set({ match_type }); setPicking(null); }}
+          options={d.stage === "relay" || (d.stage === "categorize" && d.sort === "label") ? [["all", "All match"], ["any", "Any matches"], ["everything", "Every post"]] : [["all", "All match"], ["any", "Any matches"]]} /></div>
         {everything && <FieldDescription>Matches every post {d.sources.length ? "from these sources" : ""} that gets this far.{d.stage === "relay" && " Posts that were dropped, refused, marked as spam or archived are never relayed."}</FieldDescription>}
         {!everything && d.conditions.map((x, i) => {
           const problem = x.field.trim() && (x.value || !valued(x.op)) ? conditionProblem(x) : null;
@@ -217,7 +218,7 @@ export function RuleDrawer({ inboxId, initial, targets, sources, categories, onC
         {d.stage === "check" && <Labelled label="Turn it away and tell the sender" help="Sent with a 422 error, which a website form can show to the visitor. A copy is kept in Spam."><Input value={d.message} maxLength={MAX_MESSAGE} onChange={(e) => set({ message: e.target.value })} placeholder={'"email" is required'} /></Labelled>}
         {d.stage === "categorize" && (
           <>
-            <Segmented label="What to do" value={d.sort} onChange={(sort) => set({ sort, ...(sort !== "label" && d.match_type === "everything" ? { match_type: "all" as const } : {}) })} options={[["label", "Put in category"], ["spam", "Spam"], ["archive", "Archive"]]} />
+            <div className="w-0 min-w-full"><Segmented label="What to do" value={d.sort} onChange={(sort) => set({ sort, ...(sort !== "label" && d.match_type === "everything" ? { match_type: "all" as const } : {}) })} options={[["label", "Put in category"], ["spam", "Spam"], ["archive", "Archive"]]} /></div>
             {d.sort === "label" ? (
               <>
                 <CategoryField value={d.categories} onChange={(ids) => set({ categories: ids })} />
@@ -228,7 +229,7 @@ export function RuleDrawer({ inboxId, initial, targets, sources, categories, onC
         )}
         {d.stage === "relay" && (
           <>
-            <Segmented label="Relay action" value={d.relay} onChange={(relay) => set({ relay, every: relay === "suppress" && d.every })} options={[["route_to", "Send to"], ["suppress", "Don’t send to"]]} />
+            <div className="w-0 min-w-full"><Segmented label="Relay action" value={d.relay} onChange={(relay) => set({ relay, every: relay === "suppress" && d.every })} options={[["route_to", "Send to"], ["suppress", "Don’t send to"]]} /></div>
             <FieldGroup data-slot="checkbox-group">
               {d.relay === "suppress" && <CheckField title="All relays" checked={d.every} onChange={(every) => set({ every })} />}
               {targets.map((t) => {

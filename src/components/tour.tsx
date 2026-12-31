@@ -152,7 +152,7 @@ function TourLayer({ guide, onEnd }: { guide: TourGuide; onEnd: (skipped: boolea
   const { openMobile, setOpenMobile } = useSidebar();
   // Steps that can't apply here are left out before the count is shown.
   const steps = useMemo<TourStep[]>(() => {
-    const c = { phone: narrow() };
+    const c = { phone: narrow(), beside: window.matchMedia("(min-width: 80rem)").matches };
     return GUIDES[guide].filter((s) => !s.when || s.when(c));
   }, [guide]); // eslint-disable-line react-hooks/exhaustive-deps
 

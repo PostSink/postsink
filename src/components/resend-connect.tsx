@@ -93,7 +93,7 @@ export function ResendConnect({ returnTo }: { returnTo: string | null }) {
         ) : (
           <>
             {instance?.instance.resend.unreadable && <Row><FieldDescription>The saved key can't be read any more. Create a new one.</FieldDescription></Row>}
-            <Row>
+            <Row orientation="responsive">
               <About title="1. Create an API key">Resend opens in a new tab.</About>
               <Button asChild variant="outline"><a href={KEYS_PAGE} target="_blank" rel="noreferrer">Create API key on Resend <RiExternalLinkLine /></a></Button>
             </Row>
@@ -108,7 +108,7 @@ export function ResendConnect({ returnTo }: { returnTo: string | null }) {
                 <FieldDescription>Where to send requests, for a server that works like Resend. Leave empty for Resend.</FieldDescription>
               </Field>
             ) : (
-              <Row>
+              <Row orientation="responsive">
                 <About title="Not using Resend itself?">A server that works the same way can be used instead.</About>
                 <Button type="button" variant="outline" onClick={() => setCustom(true)}>Set the API address</Button>
               </Row>

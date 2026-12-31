@@ -33,7 +33,7 @@ export function AppShell() {
       <TourProvider>
         <AppSidebar />
         <SidebarInset>
-          <div className={mail ? "flex h-svh min-w-0 flex-col" : "flex min-w-0 flex-1 flex-col"}>
+          <div className={mail ? "flex h-svh min-w-0 flex-col" : "flex w-0 min-w-full flex-1 flex-col"}>
             <TopBar />
             {readOnly && <div className="p-4 pb-0"><Alert role="status"><RiInformationLine /><AlertTitle>Read only</AlertTitle><AlertDescription>{readOnly}</AlertDescription></Alert></div>}
             {mail ? <div className="min-h-0 flex-1">{page}</div> : <div className="flex flex-1 flex-col gap-4 p-4">{page}</div>}

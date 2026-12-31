@@ -39,7 +39,7 @@ const failingTargets = (m: MessageRecord, noWebhooks = false) => [
   ...m.deliveries.flatMap((d) => (d.status === "failed" && d.relay_id && !(noWebhooks && d.type === "webhook") ? [d.relay_id] : [])),
 ];
 
-/** The whole mail client: the list of posts on the left, the open one on the right (one at a time on a phone). */
+/** The whole mail client: the list of posts on the left, the open one on the right (one at a time below 80rem, where both don't fit beside the sidebar). */
 export default function MailPage() {
   const { categoryId } = useParams();
   const { pathname } = useLocation();
@@ -104,11 +104,11 @@ export default function MailPage() {
   // What stays in the address as a post is opened: the tab, the source, and a search.
   const keep: Record<string, string> = { ...(tab === "inbox" ? {} : { view: tab }), ...(source ? { source } : {}), ...(search ? { q: search } : {}) };
   const open = (id: string | null) => setParams(id ? { ...keep, m: id } : keep, { replace: !id });
-  // Beside the list there is room to read, so the first post is open already rather than an empty pane. (On a phone the
-  // list is the whole screen, and stays so until one is picked.)
-  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 768px)").matches);
+  // Beside the list there is room to read, so the first post is open already rather than an empty pane. (On anything narrower the
+  // list is the whole width, and stays so until one is picked.)
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 80rem)").matches);
   useEffect(() => {
-    const q = window.matchMedia("(min-width: 768px)");
+    const q = window.matchMedia("(min-width: 80rem)");
     const on = () => setWide(q.matches);
     q.addEventListener("change", on);
     return () => q.removeEventListener("change", on);
@@ -194,9 +194,9 @@ export default function MailPage() {
   if (box?.inbox && (fresh || welcoming) && !readOnly && view === "messages" && !category) return <Welcome inbox={box.inbox} onAdding={setWelcoming} />;
 
   return (
-    <div className="grid h-full min-h-0 md:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+    <div className="grid h-full min-h-0 grid-cols-1 xl:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
       {/* ---- list ---- */}
-      <section className={cn("flex min-h-0 flex-col md:border-r", selected && "hidden md:flex")} aria-label="Posts" data-tour="messages-list">
+      <section className={cn("flex min-h-0 flex-col xl:border-r", selected && "hidden xl:flex")} aria-label="Posts" data-tour="messages-list">
         <div className="flex shrink-0 flex-col gap-3.5 border-b p-4">
           {picking ? (
             <div role="toolbar" aria-label="Selected posts" className="flex items-center gap-1">
@@ -281,7 +281,7 @@ export default function MailPage() {
       {similar && <SimilarDrawer picked={similar} onClose={() => setSimilar(null)} onDone={() => { setSimilar(null); clear(); }} />}
 
       {/* ---- reader ---- */}
-      <section className={cn("min-h-0 min-w-0", !selected && "hidden md:block")} aria-label="Post" data-tour="reader">
+      <section className={cn("min-h-0 min-w-0", !selected && "hidden xl:block")} aria-label="Post" data-tour="reader">
         {picked.size > 1 && wide
           ? <PickedPane picked={chosen} onSimilar={() => setSimilar(chosen)} />
           : selected
