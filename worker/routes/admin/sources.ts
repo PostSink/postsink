@@ -5,16 +5,17 @@ import type { Env } from "../../env";
 import { uuid } from "../../crypto";
 import { ValidationError, getInboxById, ownedBy, ownedMessages, publicInbox, rowToKey, type InternalInbox } from "../../inboxes";
 import { ensureOne, getOne } from "../../one";
-import { MAX_SOURCES, limitsOfType, listSources, publicSource, sourceSecretContext, sourceTurnstileContext, type InternalSource } from "../../sources";
+import { MAX_SOURCES, limitsOfType, listSources, publicSource, rowToSource, sourceSecretContext, sourceTurnstileContext, type InternalSource, type SourceRow } from "../../sources";
 import { MAX_CATEGORIES, categoryIds, createCategory, listCategories, nameProblem } from "../../categories";
 import { createRule, forgetNamed, listRules, ofStage } from "../../rules";
 import { normalizeOrigin } from "../../origins";
 import { seal } from "../../secret-box";
+import { siteIcon } from "../../source-icon";
 import { generateSigningSecret, validSecret } from "../../signing";
 import { destinationRows } from "../../relays";
 import { rowToDestination } from "../../destinations";
 import { forwardingProblem } from "../../forwarding";
-import { CATEGORY_COLORS, SOURCE_LABELS, SOURCE_TYPES, schemeOf, type SourceType } from "../../../shared/sources";
+import { CATEGORY_COLORS, SOURCE_LABELS, SOURCE_TYPES, schemeOf, siteOf, type SourceType } from "../../../shared/sources";
 import { MAX_RULES_PER_STAGE } from "../../../shared/rules";
 import { emailTargetId } from "../../../shared/targets";
 import { createKey, err, notIncluded } from "./shared";
@@ -32,6 +33,14 @@ sources.get("/inbox", async (c) => {
     c.env.DB.prepare("SELECT * FROM api_keys WHERE mapping_id = ? AND scope = 'read' ORDER BY created_at DESC").bind(inbox.id).all(),
   ]);
   return c.json({ ok: true, inbox: publicInbox(inbox), sources: list.map(publicSource), categories, destinations: destinations.map(rowToDestination), keys: keys.results.map(rowToKey) });
+});
+
+/** The icon of the site a source is (source-icon.ts). The address a browser asks for names the site too, so a changed one is asked for anew. */
+sources.get("/sources/:sourceId/icon", async (c) => {
+  const mine = ownedMessages(c.env, "s.inbox_id");
+  const row = await c.env.DB.prepare(`SELECT s.* FROM sources s WHERE s.id = ? AND ${mine.sql}`).bind(c.req.param("sourceId"), ...mine.args).first<SourceRow>();
+  const site = row && siteOf(rowToSource(row));
+  return site ? siteIcon(site, (job) => c.executionCtx.waitUntil(job)) : err(c, 404, "not_found", "No icon");
 });
 
 /** The one inbox by the id in the path. Older inboxes have neither sources nor categories. */

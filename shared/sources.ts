@@ -32,6 +32,14 @@ export interface Source {
   created_at: number;
 }
 
+/** The site whose icon stands for a source, or null when it isn't a site: a script or a secret address is nobody's in particular. */
+export function siteOf(s: Pick<Source, "type" | "allowed_origins">): string | null {
+  if (s.type === "github") return "github.com";
+  if (s.type === "stripe") return "stripe.com";
+  // `https://*.example.com` is example.com's.
+  return s.type === "website" ? (/^https:\/\/(?:\*\.)?([^/:]+)$/.exec(s.allowed_origins[0] ?? "")?.[1] ?? null) : null;
+}
+
 export const CATEGORY_COLORS = ["blue", "green", "purple", "orange", "pink", "teal", "yellow", "red", "gray"] as const;
 export type CategoryColor = (typeof CATEGORY_COLORS)[number];
 

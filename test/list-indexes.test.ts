@@ -20,7 +20,27 @@ async function setup() {
     const r = await admin.request(path, { method, headers: { cookie, origin: "http://localhost", "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }, env, ctx);
     return (await r.json()) as T;
   };
-  return { d1, raw, dash };
+  /** How many trips to the database a request makes one after another. */
+  const trips = async (path: string) => {
+    let done = 0, most = 0;
+    const slow = (s: D1PreparedStatement): D1PreparedStatement => new Proxy(s, {
+      get: (t, name) => {
+        const real = (t as unknown as Record<string | symbol, (...a: unknown[]) => unknown>)[name];
+        if (name === "bind") return (...a: unknown[]) => slow(real(...a) as D1PreparedStatement);
+        return async (...a: unknown[]) => {
+          const mine = done + 1;
+          await new Promise((r) => setTimeout(r, 5));
+          done = Math.max(done, mine);
+          most = Math.max(most, mine);
+          return real(...a);
+        };
+      },
+    });
+    const r = await admin.request(path, { headers: { cookie } }, { DB: { prepare: (sql: string) => slow(d1.prepare(sql)) } } as unknown as Env, ctx);
+    expect(r.status).toBe(200);
+    return most;
+  };
+  return { d1, raw, dash, trips };
 }
 
 /** The same random messages every run. */
@@ -95,5 +115,81 @@ describe("the message list", () => {
     const stats = async (q = "") => (await w.dash<{ inboxes: InboxWithStats[] }>(`/inboxes${q}`)).inboxes[0].stats;
     expect(await stats()).toMatchObject({ total: null, unread: 2, spam: STAT_CAP, relay_failed: 0, last_at: 10_002 });
     expect(await stats("?totals=1")).toMatchObject({ total: 3 });
+  });
+
+  it("keeps each category's unread posts right through everything that can happen to a post", async () => {
+    const w = await setup();
+    const { inbox } = await w.dash("/inbox");
+    const cats: string[] = [];
+    for (const name of ["Leads", "Billing", "Jobs"]) cats.push((await w.dash(`/inboxes/${inbox.id}/categories`, "POST", { name })).category.id);
+    const add = w.raw.prepare("INSERT INTO messages (id, mapping_id, status, payload, read_at, archived_at, created_at) VALUES (?, ?, ?, '[]', ?, ?, ?)");
+    const file = w.raw.prepare("INSERT INTO message_categories (message_id, category_id, at) VALUES (?, ?, ?)");
+    const rnd = random(11);
+    const ids = Array.from({ length: 80 }, (_, i) => `c${String(i).padStart(3, "0")}`);
+    ids.forEach((id, i) => {
+      add.run(id, inbox.id, rnd() < 0.1 ? "filtered" : "received", rnd() < 0.4 ? 1 : null, rnd() < 0.1 ? 1 : null, 1000 + i);
+      for (const c of cats) if (rnd() < 0.5) file.run(id, c, 1000 + i);
+    });
+    const check = async (after: string) => {
+      const { categories } = await w.dash("/inbox");
+      for (const c of cats) {
+        const want = (w.raw.prepare(
+          `SELECT m.id FROM messages m JOIN message_categories mc ON mc.message_id = m.id
+           WHERE mc.category_id = ? AND m.read_at IS NULL AND m.status = 'received' AND m.archived_at IS NULL AND m.trashed_at IS NULL ORDER BY m.created_at DESC`,
+        ).all(c) as { id: string }[]).map((r) => r.id);
+        expect(categories.find((x: { id: string }) => x.id === c).unread, after).toBe(want.length);
+        expect((await w.dash(`/messages?limit=100&unread=1&category=${c}`)).messages.map((m: MessageRecord) => m.id), after).toEqual(want);
+      }
+    };
+    await check("stored");
+    for (const action of ["read", "unread", "archive", "unarchive", "trash", "restore", "spam", "not_spam", "delete"]) {
+      const some = ids.filter(() => rnd() < 0.3);
+      const were = (w.raw.prepare(`SELECT COUNT(*) AS n FROM messages WHERE status = 'received' AND id IN (SELECT value FROM json_each(?))`).get(JSON.stringify(some)) as { n: number }).n;
+      const { count } = await w.dash("/messages/bulk", "POST", { ids: some, action });
+      if (action === "spam") expect(count).toBe(were);
+      await check(action);
+    }
+    const left = (w.raw.prepare("SELECT id FROM messages").all() as { id: string }[]).map((r) => r.id);
+    await w.dash("/messages/bulk/categories", "POST", { ids: left.slice(0, 20), add: [cats[0]], remove: [cats[1]] });
+    await check("filed by hand");
+    await w.dash("/messages/read-all", "POST", { category: cats[0] });
+    await check("all read");
+  });
+
+  it("fills in the unread mark for posts filed before there was one", async () => {
+    const w = await setup();
+    const { inbox } = await w.dash("/inbox");
+    const c = (await w.dash(`/inboxes/${inbox.id}/categories`, "POST", { name: "Leads" })).category.id;
+    for (const t of ["trg_messages_unread", "trg_message_categories_unread"]) w.raw.exec(`DROP TRIGGER ${t}`);
+    w.raw.exec("DROP INDEX idx_message_categories_unread; ALTER TABLE message_categories DROP COLUMN unread; UPDATE settings SET value = '26' WHERE key = 'schema_version'");
+    for (const [id, read] of [["a", null], ["b", 1], ["c", null]] as const) {
+      w.raw.prepare("INSERT INTO messages (id, mapping_id, status, payload, read_at, created_at) VALUES (?, ?, 'received', '[]', ?, 1)").run(id, inbox.id, read);
+      w.raw.prepare("INSERT INTO message_categories (message_id, category_id, at) VALUES (?, ?, 1)").run(id, c);
+    }
+    await migrate(w.d1);
+    expect((await w.dash("/inbox")).categories[0].unread).toBe(2);
+  });
+
+  it("lists one source's posts, in each folder", async () => {
+    const w = await setup();
+    const { inbox } = await w.dash("/inbox");
+    const source = async (name: string) => (await w.dash(`/inboxes/${inbox.id}/sources`, "POST", { type: "key", name })).source.id;
+    const [one, two] = [await source("One"), await source("Two")];
+    const add = w.raw.prepare("INSERT INTO messages (id, mapping_id, source_id, status, payload, read_at, archived_at, created_at) VALUES (?, ?, ?, 'received', '[]', ?, ?, ?)");
+    for (let i = 0; i < 60; i++) add.run(`x${i}`, inbox.id, i % 7 === 0 ? one : i % 7 === 1 ? null : two, i % 3 ? 1 : null, i % 5 === 0 ? 1 : null, i);
+    for (const [folder, sql] of FOLDERS) {
+      const want = (w.raw.prepare(`SELECT id FROM messages WHERE ${sql} AND source_id = ? ORDER BY created_at DESC`).all(one) as { id: string }[]).map((r) => r.id);
+      expect((await w.dash(`/messages?limit=100&folder=${folder}&source=${one}`)).messages.map((m: MessageRecord) => m.id), folder).toEqual(want);
+    }
+  });
+
+  it("asks the database everything at once: signing in, then one trip", async () => {
+    const w = await setup();
+    const { inbox } = await w.dash("/inbox");
+    w.raw.prepare("INSERT INTO messages (id, mapping_id, status, payload, read_at, created_at) VALUES ('m', ?, 'received', '[]', 1, 1)").run(inbox.id);
+    expect(await w.trips("/messages")).toBe(2);
+    expect(await w.trips("/messages/m")).toBe(2);
+    expect(await w.trips("/inboxes")).toBe(2);
+    expect(await w.trips("/inbox")).toBe(3); // the inbox, then what is in it
   });
 });

@@ -50,6 +50,7 @@ export const MIGRATIONS: { version: number; run: (db: D1Database, env?: Env) => 
   { version: 24, run: addShortAddresses },
   { version: 25, run: addSourcesAndCategories },
   { version: 26, run: addAgentKeys },
+  { version: 27, run: addCategoryUnread },
 ];
 
 const VERSION_KEY = "schema_version";
@@ -635,6 +636,31 @@ export async function addAgentKeys(db: D1Database): Promise<void> {
       last_used_at INTEGER
     )`),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_agent_keys_account ON agent_keys(account_id)"),
+  ]);
+}
+
+/**
+ * Version 27: the sidebar's count of unread posts in each category, and the lists that had to walk the whole inbox to fill a page.
+ *
+ * `message_categories.unread` says whether the message is unread and in the inbox (what a category's Unread tab lists). Triggers
+ * keep it up to date, so nothing that changes a message has to know of it. A trigger's writes are counted in `meta.changes`: a
+ * statement that updates `messages` and wants to know how many asks for them back (RETURNING) instead.
+ */
+export async function addCategoryUnread(db: D1Database): Promise<void> {
+  if (!(await columnsOf(db, "message_categories")).has("unread")) {
+    await db.prepare("ALTER TABLE message_categories ADD COLUMN unread INTEGER NOT NULL DEFAULT 0").run();
+  }
+  const unread = (m: string) => `(${m}.read_at IS NULL AND ${m}.status = 'received' AND ${m}.archived_at IS NULL AND ${m}.trashed_at IS NULL)`;
+  await db.batch([
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS trg_messages_unread AFTER UPDATE OF read_at, status, archived_at, trashed_at ON messages WHEN ${unread("OLD")} <> ${unread("NEW")}
+      BEGIN UPDATE message_categories SET unread = ${unread("NEW")} WHERE message_id = NEW.id; END`),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS trg_message_categories_unread AFTER INSERT ON message_categories
+      BEGIN UPDATE message_categories SET unread = 1 - unread WHERE message_id = NEW.message_id AND category_id = NEW.category_id AND unread <> (SELECT ${unread("m")} FROM messages m WHERE m.id = NEW.message_id); END`),
+    // Read from the unread messages, which are few, rather than from every message in a category.
+    db.prepare(`UPDATE message_categories SET unread = 1 WHERE unread = 0 AND message_id IN (SELECT m.id FROM messages m WHERE ${unread("m")})`),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_message_categories_unread ON message_categories(category_id, at DESC) WHERE unread = 1"),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_messages_source ON messages(mapping_id, source_id, created_at DESC) WHERE source_id IS NOT NULL"),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_messages_archived ON messages(mapping_id, created_at DESC) WHERE archived_at IS NOT NULL"),
   ]);
 }
 

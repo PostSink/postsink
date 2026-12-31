@@ -55,7 +55,7 @@ const NTFY_TOKEN = /^tk_[A-Za-z0-9]{8,64}$/;
 export const DEFAULT_NTFY_SERVER = "https://ntfy.sh";
 
 /** An ordinary public-looking hostname: no IP literals, no local names. */
-function publicHost(h: string): boolean {
+export function publicHost(h: string): boolean {
   if (!h.includes(".") || h.endsWith(".") || h.includes(":") || /^[\d.]+$/.test(h)) return false;
   return !(h === "localhost" || /\.(local|localhost|internal|lan|home|corp|test)$/.test(h));
 }

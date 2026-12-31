@@ -162,6 +162,14 @@ describe("one account can't reach another's anything", () => {
     expect((await bob.api("/messages?folder=failed")).body.messages).toHaveLength(0);
   });
 
+  it("nor have a source's icon fetched", async () => {
+    const { w, alice, bob, one } = await two();
+    const made = await alice.api(`/inboxes/${one}/sources`, "POST", { type: "website", name: "Shop", allowed_origins: ["https://shop.alice.example"] });
+    const before = w.net.calls.length;
+    expect((await bob.api(`/sources/${made.body.source.id}/icon`)).status).toBe(404);
+    expect(w.net.calls).toHaveLength(before);
+  });
+
   it("through the read API either: a key opens its own inbox only", async () => {
     const { w, bob, inbox, bobInbox, message } = await two();
     const key = (await bob.api(`/inboxes/${bobInbox.id}/keys`, "POST", { scope: "read" })).body.api_key as string;
@@ -646,7 +654,7 @@ describe("an extension's own pieces", () => {
     await ensureSchema({ DB: d1, EXTENSION: extension } as unknown as Env);
     expect(raw.prepare("SELECT key, value FROM settings WHERE key LIKE '%schema_version' ORDER BY key").all()).toEqual([
       { key: "extension_schema_version", value: "1" },
-      { key: "schema_version", value: "26" },
+      { key: "schema_version", value: "27" },
     ]);
   });
 });

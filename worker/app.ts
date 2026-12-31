@@ -22,7 +22,8 @@ export function createApp(extension?: Extension): Hono<{ Bindings: Env }> {
     await next();
     c.res.headers.set("X-Content-Type-Options", "nosniff");
     c.res.headers.set("Referrer-Policy", "no-referrer");
-    if (new URL(c.req.url).pathname.startsWith("/api/")) c.res.headers.set("Cache-Control", "no-store");
+    // Except a source's icon, which says itself how long it may be kept.
+    if (new URL(c.req.url).pathname.startsWith("/api/") && !c.res.headers.has("Cache-Control")) c.res.headers.set("Cache-Control", "no-store");
   });
 
   app.route("/api/admin", admin);

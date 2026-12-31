@@ -19,7 +19,7 @@ import { CategoryChip } from "@/components/category";
 import { SourceIcon } from "@/components/source-icon";
 import { MessageCard } from "@/components/message-card";
 import { RelayDrawer } from "@/components/relay-drawer";
-import { api, fmtTime, MAIL_KEYS, useApiMutation, useBox, useInbox, useInstance, useMessage } from "@/lib/api";
+import { api, fmtTime, MAIL_KEYS, useApiMutation, useBox, useInbox, useInstance, useMarkRead, useMessage } from "@/lib/api";
 import { HINTS, SPAM_LABELS } from "@/lib/hints";
 import { setCategories } from "@/lib/categories";
 import { FORMAT_LABEL, formatOf, titleOf } from "@/lib/message";
@@ -72,13 +72,14 @@ function Reader({ m, log, backLabel, onClose }: { m: MessageRecord; log: Deliver
   const patch = useApiMutation((body: { read?: boolean; starred?: boolean; spam?: boolean; archived?: boolean; trashed?: boolean }) => api(`/messages/${id}`, { method: "PATCH", body }), MAIL_KEYS);
   const del = useApiMutation(() => api(`/messages/${id}`, { method: "DELETE" }), MAIL_KEYS);
 
+  const markRead = useMarkRead();
   // Opening a message reads it, once per message (so "Mark as unread" isn't immediately undone).
   const readFor = useRef<string | null>(null);
   const instance = useInstance().data?.instance;
   useEffect(() => {
     if (instance && !instance.read_only && m.status === "received" && !m.read && !m.trashed && readFor.current !== m.id) {
       readFor.current = m.id;
-      patch.mutate({ read: true });
+      markRead.mutate(m);
     }
   }, [m.id, m.read, !!instance]); // eslint-disable-line react-hooks/exhaustive-deps
 

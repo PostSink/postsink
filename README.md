@@ -130,7 +130,8 @@ Each message is stored **once**: the request body as it arrived, and its headers
 
 - **Each message is laid out for what it is.** A website form shows who wrote, their message and the other fields. A GitHub event gets a title ("Issue opened: #12 …"), the repository, labels, the text and a link. Nested JSON from anything else opens as a tree, with the raw JSON one click away. Links are never clickable in Spam.
 - **Tabs:** Inbox, Unread, All, Archived and Spam. **Archive** takes a message out of the inbox without deleting it; retention still applies.
-- **Select messages** in the list (hover the avatar for a checkbox) to mark them read or unread, archive or delete them in bulk.
+- **Each post shows who sent it:** the icon of the site a source is (your website's own, GitHub's, Stripe's), or a sign for a script or a webhook. The Worker fetches the icon from the site itself and Cloudflare and your browser keep it for a week, so no icon service is told which sites you have.
+- **Select messages** in the list (the list button above it shows the checkboxes) to mark them read or unread, archive or delete them in bulk.
 - **Export** to CSV or JSON from an inbox's **Settings** tab, or everything from **Account settings → Data export**. The CSV has one column per field ever posted, opens in a spreadsheet, and cells that start with `=`, `+`, `-` or `@` get a leading `'` so a stranger's text can't run as a formula. The file contains no keys, tokens, secrets or posting addresses. It is built in your browser, so a large export costs the Worker almost nothing.
 - **Read over REST.** Create a **read key** on an inbox (its **Connect** tab) and a script can use the inbox as a queue:
 
@@ -422,6 +423,7 @@ npx wrangler d1 execute DB --remote --command "DELETE FROM settings WHERE key = 
 npm install
 npm run dev                       # Worker :8787 (local D1, simulated email) + dashboard :5173
 npm test && npm run check
+npm run bench   # what the dashboard's requests cost on an inbox of 60,000 posts: trips to D1, rows read, time
 ```
 
 Open <http://localhost:5173>. The first screen asks you to pick a password, and you're in. The local database lives in `.wrangler/state` and creates its own tables on first request; delete that folder to start fresh.
