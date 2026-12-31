@@ -1,28 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, ExternalLink, Loader2 } from "lucide-react";
+import { RiArrowRightLine, RiExternalLinkLine } from "@remixicon/react";
 import { toast } from "sonner";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { About, ConnectorHead, Panel, Row, settingsButton, settingsField } from "@/components/settings-panel";
+import { About, ConnectorHead, Panel, Row } from "@/components/settings-panel";
 import { ProviderDomains } from "@/components/email-setup";
 import { api, ApiError, useApiMutation, useInstanceSoon } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
 const KEYS_PAGE = "https://resend.com/api-keys";
 /** Resend keys are "re_" plus about thirty characters, so the check starts by itself once that much is pasted. */
 const looksWhole = (k: string, url = "") => (url.trim() ? k.length >= 20 : k.startsWith("re_") && k.length >= 30);
-
-function Step({ n, title, text, children }: { n: number; title: ReactNode; text?: string; children?: ReactNode }) {
-  return (
-    <Row className="justify-start">
-      <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-full bg-foreground font-bold text-card">{n}</span>
-      <div className="flex-[1_1_9rem]"><div className="font-semibold">{title}</div>{text && <div className="text-muted-foreground">{text}</div>}</div>
-      {children}
-    </Row>
-  );
-}
 
 /**
  * Connect Resend: click "Create API key" (Resend opens in a new tab), paste the key, and it's checked by itself. With `returnTo`,
@@ -78,55 +70,62 @@ export function ResendConnect({ returnTo }: { returnTo: string | null }) {
   return (
     <>
       <Panel>
-        <ConnectorHead mark="Re" name="Resend" connected={showConnected || connected} status={done ? (returnTo ? "Connected. Taking you back…" : "Connected") : connected ? "Connected" : "Not connected"}>
+        <ConnectorHead name="Resend" connected={showConnected || connected} status={done ? (returnTo ? "Connected. Taking you back…" : "Connected") : connected ? "Connected" : "Not connected"}>
           {showConnected && (
             <>
-              {returnTo && <Button className={settingsButton} onClick={() => navigate(returnTo)}>Continue <ArrowRight /></Button>}
-              {!fromEnv && <Button variant="outline" className={settingsButton} onClick={() => { setDone(false); setUrl(instance?.instance.resend.url ?? ""); setCustom(!!instance?.instance.resend.url); setReplacing(true); }}>Use a different key</Button>}
+              {returnTo && <Button onClick={() => navigate(returnTo)}>Continue <RiArrowRightLine /></Button>}
+              {!fromEnv && <Button variant="outline" onClick={() => { setDone(false); setUrl(instance?.instance.resend.url ?? ""); setCustom(!!instance?.instance.resend.url); setReplacing(true); }}>Use a different key</Button>}
               {!fromEnv && (
-                <Button variant="outline" className={settingsButton} disabled={disconnect.isPending} onClick={async () => { try { await disconnect.mutateAsync(undefined as never); setDone(false); toast.success("Disconnected"); } catch (e) { toast.error((e as Error).message); } }}>
-                  {disconnect.isPending && <Loader2 className="animate-spin" />} Disconnect
+                <Button variant="outline" disabled={disconnect.isPending} onClick={async () => { try { await disconnect.mutateAsync(undefined as never); setDone(false); toast.success("Disconnected"); } catch (e) { toast.error((e as Error).message); } }}>
+                  {disconnect.isPending && <Spinner />} Disconnect
                 </Button>
               )}
             </>
           )}
-          {!showConnected && connected && <Button variant="outline" className={settingsButton} onClick={() => { run.current++; setReplacing(false); setBusy(false); setError(null); setKey(""); }}>Cancel</Button>}
+          {!showConnected && connected && <Button variant="outline" onClick={() => { run.current++; setReplacing(false); setBusy(false); setError(null); setKey(""); }}>Cancel</Button>}
         </ConnectorHead>
 
         {showConnected ? (
           <>
-            {instance?.instance.resend.url && <Row><About title="API address">Calls go to this address instead of Resend.</About><code className="font-mono text-xs break-all">{instance.instance.resend.url}</code></Row>}
-            {fromEnv && <Row className="bg-muted/60 text-muted-foreground"><p>This key comes from the <code className="font-mono text-xs">RESEND_API_KEY</code> Worker secret, so it can only be changed there.</p></Row>}
+            {instance?.instance.resend.url && <Row><About title="API address">Calls go to this address instead of Resend.</About><code className="text-xs break-all">{instance.instance.resend.url}</code></Row>}
+            {fromEnv && <Row><FieldDescription>This key comes from the <code>RESEND_API_KEY</code> Worker secret, so it can only be changed there.</FieldDescription></Row>}
           </>
         ) : (
           <>
-            {instance?.instance.resend.unreadable && <Row className="bg-amber-500/10"><p>The saved key can't be read any more. Create a new one.</p></Row>}
-            <Step n={1} title="Create an API key" text="Resend opens in a new tab.">
-              <Button asChild variant="outline" className={settingsButton}><a href={KEYS_PAGE} target="_blank" rel="noreferrer">Create API key on Resend <ExternalLink /></a></Button>
-            </Step>
-            <Step n={2} title="Choose its access" text="Full access lets PostSink list your domains. With sending access you add them yourself." />
+            {instance?.instance.resend.unreadable && <Row><FieldDescription>The saved key can't be read any more. Create a new one.</FieldDescription></Row>}
+            <Row>
+              <About title="1. Create an API key">Resend opens in a new tab.</About>
+              <Button asChild variant="outline"><a href={KEYS_PAGE} target="_blank" rel="noreferrer">Create API key on Resend <RiExternalLinkLine /></a></Button>
+            </Row>
+            <Row><About title="2. Choose its access">Full access lets PostSink list your domains. With sending access you add them yourself.</About></Row>
             {custom ? (
-              <Row className="justify-start">
-                <label htmlFor="resend-url" className="flex-[1_1_9rem] font-semibold">API address<span className="block font-normal text-muted-foreground">Where to send requests, for a server that works like Resend. Leave empty for Resend.</span></label>
-                <Input id="resend-url" type="url" autoComplete="off" spellCheck={false} placeholder="https://mail.example.com" className={cn(settingsField, "flex-[3_1_16rem] font-mono")} value={url} disabled={busy} onChange={(e) => { setUrl(e.target.value); setError(null); }} />
-                <Button type="button" variant="outline" className={settingsButton} disabled={busy} onClick={() => { setCustom(false); setUrl(""); setError(null); }}>Use Resend</Button>
-              </Row>
+              <Field>
+                <FieldLabel htmlFor="resend-url">API address</FieldLabel>
+                <InputGroup>
+                  <InputGroupInput id="resend-url" type="url" autoComplete="off" spellCheck={false} placeholder="https://mail.example.com" value={url} disabled={busy} onChange={(e) => { setUrl(e.target.value); setError(null); }} />
+                  <InputGroupAddon align="inline-end"><InputGroupButton disabled={busy} onClick={() => { setCustom(false); setUrl(""); setError(null); }}>Use Resend</InputGroupButton></InputGroupAddon>
+                </InputGroup>
+                <FieldDescription>Where to send requests, for a server that works like Resend. Leave empty for Resend.</FieldDescription>
+              </Field>
             ) : (
-              <Row className="justify-start text-muted-foreground">
-                <p className="flex-1">Not using Resend itself, but a server that works the same way?</p>
-                <Button type="button" variant="outline" className={settingsButton} onClick={() => setCustom(true)}>Set the API address</Button>
+              <Row>
+                <About title="Not using Resend itself?">A server that works the same way can be used instead.</About>
+                <Button type="button" variant="outline" onClick={() => setCustom(true)}>Set the API address</Button>
               </Row>
             )}
             <form onSubmit={(e) => { e.preventDefault(); void submit(key); }}>
-              <Step n={3} title={<label htmlFor="resend-key">Paste it here</label>}>
-                <Input id="resend-key" type="password" required autoComplete="off" spellCheck={false} placeholder={custom ? "API key" : "re_…"} aria-invalid={!!error} className={cn(settingsField, "flex-[3_1_16rem] font-mono")}
-                  value={key} disabled={busy} onChange={(e) => { setKey(e.target.value); setError(null); }}
-                  onPaste={(e) => { const t = e.clipboardData.getData("text").trim(); if (looksWhole(t, custom ? url : "")) { e.preventDefault(); setKey(t); void submit(t); } }} />
-                <Button type="submit" className={settingsButton} disabled={busy}>{busy && <Loader2 className="animate-spin" />} Connect</Button>
-                {error && <p role="alert" className="flex w-full items-center gap-1.5 text-destructive"><AlertTriangle className="size-4 shrink-0" />{error}</p>}
-              </Step>
+              <Field data-invalid={!!error || undefined}>
+                <FieldLabel htmlFor="resend-key">3. Paste it here</FieldLabel>
+                <div className="flex gap-2">
+                  <Input id="resend-key" type="password" required autoComplete="off" spellCheck={false} placeholder={custom ? "API key" : "re_…"} aria-invalid={!!error}
+                    value={key} disabled={busy} onChange={(e) => { setKey(e.target.value); setError(null); }}
+                    onPaste={(e) => { const t = e.clipboardData.getData("text").trim(); if (looksWhole(t, custom ? url : "")) { e.preventDefault(); setKey(t); void submit(t); } }} />
+                  <Button type="submit" disabled={busy}>{busy && <Spinner />}Connect</Button>
+                </div>
+                {error && <FieldError>{error}</FieldError>}
+              </Field>
             </form>
-            <Row className="bg-muted/60 text-muted-foreground"><p>Your key is stored encrypted and never shown again.</p></Row>
+            <Row><FieldDescription>Your key is stored encrypted and never shown again.</FieldDescription></Row>
           </>
         )}
       </Panel>

@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { X } from "lucide-react";
+import { RiCloseLine } from "@remixicon/react";
 import { Badge } from "@/components/ui/badge";
+import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
 /** Chip list editor: type a value and press Enter / comma to add it. */
 export function TagInput({
-  value, onChange, placeholder, validate, id, max = 100, inputClassName, onDraft,
+  value, onChange, placeholder, validate, id, max = 100, onDraft,
 }: {
-  value: string[]; onChange: (v: string[]) => void; placeholder?: string; id?: string; max?: number; inputClassName?: string;
+  value: string[]; onChange: (v: string[]) => void; placeholder?: string; id?: string; max?: number;
   validate?: (v: string) => string | null;
   /** What is typed and not yet added, for a form that must not save over it. */
   onDraft?: (text: string) => void;
@@ -31,27 +32,25 @@ export function TagInput({
   };
 
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-2">
       {value.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {value.map((v) => (
-            <Badge key={v} variant="secondary" className="gap-1 pr-1 font-mono text-xs">
+            <Badge key={v} variant="secondary">
               {v}
-              <button type="button" aria-label={`Remove ${v}`} className="rounded-sm p-0.5 hover:bg-foreground/10" onClick={() => onChange(value.filter((x) => x !== v))}>
-                <X className="size-3" />
-              </button>
+              <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(value.filter((x) => x !== v))}><RiCloseLine className="size-3" /></button>
             </Badge>
           ))}
         </div>
       )}
       <Input
-        id={id} value={draft} placeholder={placeholder} aria-invalid={!!error} className={inputClassName}
+        id={id} value={draft} placeholder={placeholder} aria-invalid={!!error}
         onChange={(e) => { setDraft(e.target.value); if (error) setError(null); }}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); commit(draft); } else if (e.key === "Backspace" && !draft && value.length) onChange(value.slice(0, -1)); }}
         onBlur={() => draft && commit(draft)}
         onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/[\n,]/.test(t)) { e.preventDefault(); commit(t); } }}
       />
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      {error ? <FieldError>{error}</FieldError> : null}
     </div>
   );
 }

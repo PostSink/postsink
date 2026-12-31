@@ -1,10 +1,11 @@
 // How to connect a source: the snippet, or what to fill in at the service, for the inbox's one address.
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CodeBlock, CopyButton } from "@/components/copy-button";
 import { useBox, useInstance } from "@/lib/api";
 import { sizeText } from "@/lib/limits";
-import { cn } from "@/lib/utils";
 import { inboxAddress } from "@shared/types";
 import type { SourceType } from "@shared/sources";
 
@@ -16,17 +17,17 @@ export function useAddress(): string {
 }
 
 /** The address to POST to, with a copy button. */
-export function Endpoint({ url, className }: { url: string; className?: string }) {
+export function Endpoint({ url }: { url: string }) {
   return (
-    <div className={cn("flex min-h-11 items-center gap-3 rounded-[10px] border bg-card py-1.5 pr-2 pl-3.5", className)}>
-      <span className="font-mono text-xs font-medium text-primary">POST</span>
-      <code className="min-w-0 flex-1 font-mono text-xs break-all">{url}</code>
-      <CopyButton value={url} label="address" size="sm" />
-    </div>
+    <InputGroup>
+      <InputGroupAddon>POST</InputGroupAddon>
+      <InputGroupInput readOnly aria-label="Address" value={url} onFocus={(e) => e.target.select()} />
+      <InputGroupAddon align="inline-end"><CopyButton value={url} label="address" /></InputGroupAddon>
+    </InputGroup>
   );
 }
 
-const Steps = ({ children }: { children: React.ReactNode }) => <ol className="list-decimal space-y-1 pl-4.5 text-pretty text-muted-foreground marker:text-muted-foreground [&_b]:font-medium [&_b]:text-foreground [&_code]:text-xs [&_code]:break-all [&_code]:text-foreground">{children}</ol>;
+const Steps = ({ children }: { children: React.ReactNode }) => <ol className="list-decimal pl-4 break-words">{children}</ol>;
 
 /** `value`: the key, or the address with its key, while it can still be shown. */
 export function SourceGuide({ type, turnstile, value }: { type: SourceType; turnstile?: boolean; value?: string | null }) {
@@ -48,7 +49,7 @@ form.addEventListener("submit", async (e) => {
 });`;
     return (
       <Tabs defaultValue="html">
-        <TabsList className="max-md:h-10!"><TabsTrigger value="html">HTML form</TabsTrigger><TabsTrigger value="fetch">fetch()</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="html">HTML form</TabsTrigger><TabsTrigger value="fetch">fetch()</TabsTrigger></TabsList>
         <TabsContent value="html"><CodeBlock title="html" code={html} /></TabsContent>
         <TabsContent value="fetch"><CodeBlock title="javascript" code={js} /></TabsContent>
       </Tabs>
@@ -58,7 +59,7 @@ form.addEventListener("submit", async (e) => {
     const key = value ?? "YOUR_KEY";
     return (
       <Tabs defaultValue="curl">
-        <TabsList className="max-md:h-10!"><TabsTrigger value="curl">curl</TabsTrigger><TabsTrigger value="node">Node</TabsTrigger><TabsTrigger value="python">Python</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="curl">curl</TabsTrigger><TabsTrigger value="node">Node</TabsTrigger><TabsTrigger value="python">Python</TabsTrigger></TabsList>
         <TabsContent value="curl"><CodeBlock title="shell" code={`curl -X POST '${url}' \\\n  -H 'Authorization: Bearer ${key}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"title":"Nightly report","status":"ok"}'`} /></TabsContent>
         <TabsContent value="node"><CodeBlock title="javascript" code={`await fetch("${url}", {\n  method: "POST",\n  headers: {\n    Authorization: \`Bearer \${process.env.POSTSINK_KEY}\`,\n    "Content-Type": "application/json",\n  },\n  body: JSON.stringify({ title: "Nightly report", status: "ok" }),\n});`} /></TabsContent>
         <TabsContent value="python"><CodeBlock title="python" code={`import os, requests\n\nrequests.post(\n    "${url}",\n    headers={"Authorization": f"Bearer {os.environ['POSTSINK_KEY']}"},\n    json={"title": "Nightly report", "status": "ok"},\n    timeout=10,\n).raise_for_status()`} /></TabsContent>
@@ -67,8 +68,9 @@ form.addEventListener("submit", async (e) => {
   }
   const title = type === "github" ? "In GitHub" : type === "stripe" ? "In Stripe" : "In the service";
   return (
-    <div className="space-y-2 rounded-[10px] bg-muted p-3.5">
-      <h4 className="font-medium">{title}</h4>
+    <Alert>
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>
       {type === "github" && <Steps>
         <li>Open the repository, then <b>Settings</b>, <b>Webhooks</b>, <b>Add webhook</b>.</li>
         <li>Payload URL: <code>{url}</code></li>
@@ -94,7 +96,8 @@ form.addEventListener("submit", async (e) => {
         <li>Paste the whole address, key included, where the service asks for a webhook URL{value ? <>: <code>{value}</code></> : "."}</li>
         <li>Choose JSON if it asks.</li>
       </Steps>}
-      {type !== "url" && <p className="text-xs text-muted-foreground">Signed posts up to {sizeText(maxSigned)} are taken.{type === "stripe" || type === "standard" ? " Ones more than 5 minutes old are refused." : ""}</p>}
-    </div>
+      {type !== "url" && <p>Signed posts up to {sizeText(maxSigned)} are taken.{type === "stripe" || type === "standard" ? " Ones more than 5 minutes old are refused." : ""}</p>}
+      </AlertDescription>
+    </Alert>
   );
 }

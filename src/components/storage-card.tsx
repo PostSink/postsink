@@ -10,9 +10,9 @@ export function StorageCard({ storage }: { storage: InstanceInfo["storage"] }) {
   return (
     <Panel>
       <Row>
-        <About heading title="Large posts" className="flex-[1_1_18rem]">
+        <About title="Large posts">
           Up to 64 KB is kept in your database (512 KB signed). With R2, posts with a key take up to 1 MB.
-          {!storage.r2_available && <> To switch this on, add an R2 bucket bound as <code className="font-mono text-xs">BUCKET</code> in <code className="font-mono text-xs">wrangler.jsonc</code> and redeploy (see “Large posts” in the README).</>}
+          {!storage.r2_available && <> To switch this on, add an R2 bucket bound as <code>BUCKET</code> in <code>wrangler.jsonc</code> and redeploy (see “Large posts” in the README).</>}
         </About>
         {storage.r2_available && (
           <Switch aria-label="Use R2 for large posts" checked={storage.r2_enabled} disabled={save.isPending}

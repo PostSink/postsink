@@ -1,27 +1,33 @@
 // Categories as they are shown: a dot, a chip, a list to pick from, and the small form that makes or renames one.
 
 import { useEffect, useState } from "react";
-import { Check, Loader2, Minus, Plus, Search, X } from "lucide-react";
+import { RiAddLine, RiCircleFill, RiCloseLine } from "@remixicon/react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { Labelled } from "@/components/settings-panel";
 import { api, MAIL_KEYS, useApiMutation, useBox } from "@/lib/api";
 import { categoryStyle } from "@/lib/categories";
-import { cn } from "@/lib/utils";
 import { CATEGORY_COLORS, type Category, type CategoryColor } from "@shared/sources";
 
-export function CategoryDot({ color, className }: { color: string; className?: string }) {
-  return <span aria-hidden className={cn("cat-dot size-2 shrink-0 rounded-full", className)} style={categoryStyle(color)} />;
+/** An icon, so whatever it is in sizes it like any other. */
+export function CategoryDot({ color }: { color: string }) {
+  return <RiCircleFill aria-hidden style={categoryStyle(color)} />;
 }
 
-export function CategoryChip({ category, onRemove, className }: { category: Category; onRemove?: () => void; className?: string }) {
+export function CategoryChip({ category, onRemove }: { category: Category; onRemove?: () => void }) {
   return (
-    <span className={cn("cat-chip inline-flex h-5 max-w-40 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11.5px] font-medium", className)} style={categoryStyle(category.color)}>
-      <span className="truncate">{category.name}</span>
-      {onRemove && <button type="button" aria-label={`Remove ${category.name}`} onClick={onRemove} className="-mr-0.5 grid size-4 cursor-pointer place-items-center rounded outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring max-md:size-6"><X className="size-3" /></button>}
-    </span>
+    <Badge variant="outline">
+      <CategoryDot color={category.color} />{category.name}
+      {onRemove && <button type="button" aria-label={`Remove ${category.name}`} onClick={onRemove}><RiCloseLine className="size-3" /></button>}
+    </Badge>
   );
 }
 
@@ -57,28 +63,24 @@ export function CategoryDialog({ open, category, onClose }: { open: boolean; cat
   };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent>
         <form onSubmit={save} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{category ? "Edit category" : "New category"}</DialogTitle>
             <DialogDescription>{category ? "Rules that use it keep working." : "A label for posts. A post can have several, or none."}</DialogDescription>
           </DialogHeader>
-          <label className="grid gap-1.5 text-xs font-medium">Name
-            <Input autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="Leads" className="max-md:h-10" />
-          </label>
-          <div className="grid gap-1.5">
-            <span className="text-xs font-medium">Colour</span>
-            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-1">
-              {CATEGORY_COLORS.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={c === color} aria-label={c} title={c} onClick={() => setColor(c)} className={cn("grid size-7 cursor-pointer place-items-center rounded-md border border-transparent outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:size-10", c === color ? "border-foreground/60 bg-muted" : "hover:bg-muted")}>
-                  <CategoryDot color={c} className="size-3.5" />
-                </button>
-              ))}
-            </div>
-          </div>
+          <FieldGroup>
+            <Labelled label="Name"><Input autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="Leads" /></Labelled>
+            <Labelled group label="Colour">
+              <Select value={color} onValueChange={(c) => setColor(c as CategoryColor)}>
+                <SelectTrigger aria-label="Colour"><SelectValue /></SelectTrigger>
+                <SelectContent>{CATEGORY_COLORS.map((c) => <SelectItem key={c} value={c}><CategoryDot color={c} />{c[0].toUpperCase() + c.slice(1)}</SelectItem>)}</SelectContent>
+              </Select>
+            </Labelled>
+          </FieldGroup>
           <DialogFooter>
-            <Button type="button" variant="outline" className="max-md:h-10" onClick={() => onClose()}>Cancel</Button>
-            <Button type="submit" className="max-md:h-10" disabled={!name.trim() || busy}>{busy && <Loader2 className="animate-spin" />}{category ? "Save" : "Create category"}</Button>
+            <Button type="button" variant="outline" onClick={() => onClose()}>Cancel</Button>
+            <Button type="submit" disabled={!name.trim() || busy}>{busy && <Spinner />}{category ? "Save" : "Create category"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -100,33 +102,24 @@ export function CategoryList({ on, onToggle, onCreated, autoFocus }: { on: (id: 
   const make = async () => {
     try { const made = await create.mutateAsync({ name: typed }); setFind(""); onCreated(made); } catch (e) { toast.error((e as Error).message); }
   };
-  const item = "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-muted focus-visible:bg-muted max-md:h-11";
   return (
-    <div>
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input autoFocus={autoFocus} value={find} maxLength={40} onChange={(e) => setFind(e.target.value)} placeholder={categories.length ? "Find or make a category" : "Name your first category"} aria-label="Find or make a category" className="h-7 pl-8 max-md:h-10"
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            if (typed && !exact && !shown.length) void make();
-            else if (typed && shown.length) onToggle(shown[0], on(shown[0].id) !== true);
-          }} />
-      </div>
-      <div className="mt-1 max-h-64 overflow-y-auto">
-        {shown.map((c) => {
-          const state = on(c.id);
-          return (
-            <button key={c.id} type="button" role="checkbox" aria-checked={state === "some" ? "mixed" : state} onClick={() => onToggle(c, state !== true)} className={item}>
-              <CategoryDot color={c.color} /><span className="min-w-0 flex-1 truncate">{c.name}</span>
-              {state === true && <Check className="size-4 text-primary" />}{state === "some" && <Minus className="size-4 text-muted-foreground" />}
-            </button>
-          );
-        })}
-        {typed && !exact && <button type="button" onClick={() => void make()} disabled={create.isPending} className={item}>{create.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}<span className="min-w-0 flex-1 truncate">Create “{typed}”</span></button>}
-        {!categories.length && !typed && <p className="px-2 py-2 text-xs text-muted-foreground">You have no categories yet.</p>}
-      </div>
-    </div>
+    <Command shouldFilter={false}>
+      <CommandInput autoFocus={autoFocus} value={find} maxLength={40} onValueChange={setFind} placeholder={categories.length ? "Find or make a category" : "Name your first category"} aria-label="Find or make a category" />
+      <CommandList>
+        {!categories.length && !typed && <CommandEmpty>You have no categories yet.</CommandEmpty>}
+        <CommandGroup>
+          {shown.map((c) => {
+            const state = on(c.id);
+            return (
+              <CommandItem key={c.id} value={c.id} data-checked={state === true} aria-checked={state === "some" ? "mixed" : state} onSelect={() => onToggle(c, state !== true)}>
+                <CategoryDot color={c.color} />{c.name}{state === "some" && <CommandShortcut>Some</CommandShortcut>}
+              </CommandItem>
+            );
+          })}
+          {typed && !exact && <CommandItem value="create" disabled={create.isPending} onSelect={() => void make()}>{create.isPending ? <Spinner /> : <RiAddLine />}Create “{typed}”</CommandItem>}
+        </CommandGroup>
+      </CommandList>
+    </Command>
   );
 }
 
@@ -138,13 +131,11 @@ export function CategoryField({ value, onChange, label = "Categories", one }: { 
   const set = (id: string, to: boolean) => { onChange(!to ? value.filter((x) => x !== id) : one ? [id] : [...value.filter((x) => x !== id), id]); if (one) setOpen(false); };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <div role="group" aria-label={label} className="flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-card px-1.5 py-1 has-[button:focus-visible]:border-ring has-[button:focus-visible]:ring-3 has-[button:focus-visible]:ring-ring/50 max-md:min-h-10 dark:bg-input/30">
+      <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
         {chosen.map((c) => <CategoryChip key={c.id} category={c} onRemove={() => set(c.id, false)} />)}
-        <PopoverTrigger asChild>
-          <button type="button" className="h-5.5 min-w-24 flex-1 cursor-pointer rounded px-1 text-left text-muted-foreground outline-none! max-md:h-8">{chosen.length ? (one ? "Change" : "Add another") : one ? "None" : "Choose a category"}</button>
-        </PopoverTrigger>
+        <PopoverTrigger asChild><Button type="button" variant="outline">{chosen.length ? (one ? "Change" : "Add another") : "Choose a category"}</Button></PopoverTrigger>
       </div>
-      <PopoverContent align="start" className="w-64 gap-0 p-1.5">
+      <PopoverContent align="start">
         <CategoryList autoFocus on={(id) => value.includes(id)} onToggle={(c, to) => set(c.id, to)} onCreated={(c) => set(c.id, true)} />
       </PopoverContent>
     </Popover>

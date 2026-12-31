@@ -1,24 +1,23 @@
-// The bar along the top, like a mail client's: search at the left, the avatar at the right. On a phone the search is a
-// pill with the menu button inside it, and the avatar at its end.
+// The bar along the top: the sidebar's button and the search at the left, the avatar at the right.
 
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Menu, Search, X } from "lucide-react";
-import { useSidebar } from "@/components/ui/sidebar";
-import { Button } from "@/components/ui/button";
+import { RiSearchLine } from "@remixicon/react";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Kbd } from "@/components/ui/kbd";
+import { Separator } from "@/components/ui/separator";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import { AccountButton } from "@/components/account-menu";
 import { useBox } from "@/lib/api";
 import { pathFor, readPath } from "@/lib/scope";
-import { cn } from "@/lib/utils";
 
 const TITLES = { messages: "all posts", starred: "starred", archived: "archived", spam: "spam", trash: "trash", failed: "relay failed" } as const;
 
 /** The search box. In the mail views it filters as you type (kept in `?q=`); elsewhere, Enter searches the posts. */
-function SearchBox({ phone }: { phone: boolean }) {
+function SearchBox() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { setOpenMobile, openMobile } = useSidebar();
   const categories = useBox().data?.categories;
   const here = readPath(pathname);
   const inMail = pathname.startsWith("/mail");
@@ -55,29 +54,24 @@ function SearchBox({ phone }: { phone: boolean }) {
   };
 
   return (
-    <form role="search" onSubmit={submit} data-tour="search"
-      className={cn("flex min-w-0 flex-1 items-center border bg-card transition-[box-shadow,border-color] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
-        phone ? "h-12 rounded-full px-0.5" : "h-8 max-w-[440px] gap-2 rounded-lg px-2.5")}>
-      {phone
-        ? <Button type="button" variant="ghost" className="size-11 shrink-0 rounded-full" onClick={() => setOpenMobile(true)} aria-label="Open menu" aria-expanded={openMobile}><Menu className="size-5" /></Button>
-        : <Search className="size-3.5 shrink-0 text-muted-foreground" />}
-      <input ref={input} type="search" value={text} onChange={(e) => change(e.target.value)} placeholder={placeholder} aria-label="Search posts" enterKeyHint="search"
-        className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground max-md:px-1 max-md:text-base [&::-webkit-search-cancel-button]:hidden" />
-      {text
-        ? <Button type="button" variant="ghost" size="icon-xs" className="-mr-1 shrink-0 text-muted-foreground max-md:size-11 max-md:rounded-full" onClick={() => change("")} aria-label="Clear search"><X /></Button>
-        : !phone && <kbd aria-hidden className="rounded bg-muted px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground">/</kbd>}
-      {phone && <AccountButton />}
+    <form role="search" onSubmit={submit} data-tour="search" className="w-full max-w-sm">
+      <InputGroup>
+        <InputGroupAddon><RiSearchLine /></InputGroupAddon>
+        <InputGroupInput ref={input} type="search" value={text} onChange={(e) => change(e.target.value)} placeholder={placeholder} aria-label="Search posts" enterKeyHint="search" />
+        <InputGroupAddon align="inline-end"><Kbd aria-hidden>/</Kbd></InputGroupAddon>
+      </InputGroup>
     </form>
   );
 }
 
+/** The header of shadcn's mail block (sidebar-09), with the search in it and the account at its end. */
 export function TopBar() {
-  const { isMobile } = useSidebar();
-  if (isMobile) return <header className="sticky top-0 z-20 shrink-0 bg-background px-3 py-2"><SearchBox phone /></header>;
   return (
-    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-3 border-b bg-card px-4">
-      <SearchBox phone={false} />
-      <AccountButton className="ml-auto" />
+    <header className="sticky top-0 z-10 flex shrink-0 items-center gap-2 border-b bg-background p-4">
+      <SidebarTrigger className="-ml-1" />
+      <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
+      <SearchBox />
+      <div className="ml-auto"><AccountButton /></div>
     </header>
   );
 }

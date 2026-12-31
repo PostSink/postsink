@@ -6,12 +6,11 @@ import type { Category, CategoryColor, Source } from "@shared/sources";
 
 const HUES: Record<CategoryColor, number | null> = { blue: 250, green: 150, purple: 295, orange: 55, pink: 350, teal: 195, yellow: 95, red: 25, gray: null };
 
-const paint = (color: string) => {
+/** A category's own colour, for its dot. */
+export const categoryStyle = (color: string): React.CSSProperties => {
   const hue = HUES[color as CategoryColor] ?? null;
-  return { "--h": hue ?? 60, "--c": hue === null ? 0.12 : 1 } as React.CSSProperties;
+  return { color: `oklch(0.68 ${hue === null ? 0.018 : 0.15} ${hue ?? 60})` };
 };
-/** For an element with `cat-dot` or `cat-chip` (index.css), which take their colour from these. */
-export const categoryStyle = (color: string): React.CSSProperties => paint(color);
 
 export const byId = <T extends { id: string }>(list: T[]): Map<string, T> => new Map(list.map((x) => [x.id, x]));
 

@@ -1,12 +1,13 @@
 import { Link, useLocation } from "react-router-dom";
-import { Cloud, Send } from "lucide-react";
+import { RiCloudLine, RiSendPlaneLine } from "@remixicon/react";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Button } from "@/components/ui/button";
 import { useInstance } from "@/lib/api";
 import { providerSetupLink } from "@/lib/nav";
 
 const COPY = {
-  cloudflare: { name: "Cloudflare Worker", icon: Cloud, note: "Add a domain that is onboarded for Email Sending in your Cloudflare account." },
-  resend: { name: "Resend", icon: Send, note: "Requires a Resend API key and a domain verified in Resend." },
+  cloudflare: { name: "Cloudflare Worker", icon: RiCloudLine, note: "Add a domain that is onboarded for Email Sending in your Cloudflare account." },
+  resend: { name: "Resend", icon: RiSendPlaneLine, note: "Requires a Resend API key and a domain verified in Resend." },
 } as const;
 
 /**
@@ -23,15 +24,10 @@ export function ConfigureProvider({ provider }: { provider: "cloudflare" | "rese
   const returnTo = `${pathname}?${back.toString()}`;
   const reconnect = provider === "resend" && !!data?.instance.resend.unreadable;
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-dashed p-5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><c.icon className="size-5" /></span>
-        <div>
-          <div className="font-medium">{reconnect ? `Reconnect ${c.name}` : `Set up ${c.name}`}</div>
-          <p className="text-sm text-muted-foreground">{reconnect ? "The saved credentials can't be read any more." : c.note}</p>
-        </div>
-      </div>
-      <Button asChild className="shrink-0"><Link to={providerSetupLink(returnTo)}>Set up {c.name}</Link></Button>
-    </div>
+    <Item variant="outline">
+      <ItemMedia variant="icon"><c.icon /></ItemMedia>
+      <ItemContent><ItemTitle>{reconnect ? `Reconnect ${c.name}` : `Set up ${c.name}`}</ItemTitle><ItemDescription>{reconnect ? "The saved credentials can't be read any more." : c.note}</ItemDescription></ItemContent>
+      <ItemActions><Button asChild size="sm"><Link to={providerSetupLink(returnTo)}>Set up {c.name}</Link></Button></ItemActions>
+    </Item>
   );
 }

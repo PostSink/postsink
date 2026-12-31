@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronRight, Search } from "lucide-react";
+import { RiArrowRightSLine, RiSearchLine } from "@remixicon/react";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 import { searchPayload } from "@shared/message-view";
@@ -10,7 +10,7 @@ const isUrl = (v: string) => /^https?:\/\/[^\s<>"]+$/.test(v);
 /** A value that isn't an object or a list. Links are shown as their full address, so nothing can disguise where one goes. */
 export function Leaf({ value, links }: { value: unknown; links: boolean }) {
   const [all, setAll] = useState(false);
-  if (typeof value !== "string") return <span className="font-mono text-[13px] text-amber-700 dark:text-amber-400">{String(value)}</span>;
+  if (typeof value !== "string") return <span className="font-mono text-xs text-amber-700 dark:text-amber-400">{String(value)}</span>;
   if (!value) return <span className="text-muted-foreground">empty</span>;
   if (links && isUrl(value)) return <a href={value} target="_blank" rel="noopener noreferrer" className="break-all underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">{value}</a>;
   const cut = !all && value.length > LONG;
@@ -34,7 +34,7 @@ function Node({ name, value, links, startOpen }: { name: string; value: unknown;
   if (value === null || typeof value !== "object") {
     return (
       <li className="flex flex-wrap gap-x-2 py-1 pl-5">
-        <span className="font-mono text-[13px] text-muted-foreground">{name}</span>
+        <span className="font-mono text-xs text-muted-foreground">{name}</span>
         <span className="min-w-0 flex-1 basis-40"><Leaf value={value} links={links} /></span>
       </li>
     );
@@ -44,8 +44,8 @@ function Node({ name, value, links, startOpen }: { name: string; value: unknown;
   return (
     <li className="py-0.5">
       <button type="button" className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-md text-left hover:bg-muted/60 disabled:cursor-default disabled:hover:bg-transparent" aria-expanded={open} disabled={!entries.length} onClick={() => setOpen(!open)}>
-        <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90", !entries.length && "opacity-30")} />
-        <span className="font-mono text-[13px] font-medium">{name}</span>
+        <RiArrowRightSLine className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90", !entries.length && "opacity-30")} />
+        <span className="font-mono text-xs font-medium">{name}</span>
         <span className="shrink-0 font-mono text-xs text-muted-foreground">{list ? `[${entries.length}]` : `{${entries.length}}`}</span>
         {!open && <span className="min-w-0 truncate text-xs text-muted-foreground">{hint(value)}</span>}
       </button>
@@ -68,7 +68,7 @@ export function TreeBody({ entries, data, query, links }: { entries: [string, un
         <ul>
           {hits.map((h) => (
             <li key={h.path} className="flex flex-wrap gap-x-2.5 rounded-md px-2 py-1.5">
-              <span className="font-mono text-[13px] font-medium break-all">{h.path}</span>
+              <span className="font-mono text-xs font-medium break-all">{h.path}</span>
               <span className="min-w-0 flex-1 basis-44"><Leaf value={h.value} links={links} /></span>
             </li>
           ))}
@@ -82,7 +82,7 @@ export function TreeBody({ entries, data, query, links }: { entries: [string, un
 export function Find({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <InputGroup>
-      <InputGroupAddon><Search /></InputGroupAddon>
+      <InputGroupAddon><RiSearchLine /></InputGroupAddon>
       <InputGroupInput type="search" placeholder="Find a key or value" aria-label="Find in the payload" value={value} onChange={(e) => onChange(e.target.value)} />
     </InputGroup>
   );

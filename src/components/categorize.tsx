@@ -5,20 +5,23 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Loader2, Sparkles } from "lucide-react";
+import { RiSparklingLine } from "@remixicon/react";
 import { toast } from "sonner";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
+import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
 import { CategoryField, CategoryList, type On } from "@/components/category";
-import { Drawer, drawerActions } from "@/components/inbox/drawer";
-import { settingsButton } from "@/components/settings-panel";
+import { Drawer } from "@/components/inbox/drawer";
+import { CheckField, Labelled, SwitchField } from "@/components/settings-panel";
 import { api, MAIL_KEYS, useBox, useInstance } from "@/lib/api";
 import { applyRule, setCategories } from "@/lib/categories";
 import { settingsPath } from "@/lib/scope";
-import { cn } from "@/lib/utils";
 import { SOURCE_FIELD, type Rule } from "@shared/rules";
 import type { Category, CommonTrait, Similar } from "@shared/sources";
 import type { MessageRecord } from "@shared/types";
@@ -64,17 +67,15 @@ export function CategorizeMenu({ picked, onSimilar, children, align = "end" }: {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild disabled={!picked.length}>{children}</PopoverTrigger>
-      <PopoverContent align={align} className="w-72 gap-0 p-1.5">
+      <PopoverContent align={align}>
         <CategoryList autoFocus={window.matchMedia("(min-width: 768px)").matches} on={on} onToggle={(c, to) => void toggle(c, to)} onCreated={(c) => void toggle(c, true)} />
-        <div className="-mx-1.5 my-1.5 border-t" />
-        <button type="button" onClick={() => { setOpen(false); onSimilar(); }} className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted max-md:min-h-12">
-          <Sparkles className="size-4 shrink-0 text-primary" />
-          <span className="min-w-0 flex-1">
-            <span className="block font-medium">Categorize similar posts…</span>
-            <span className="block truncate text-xs text-muted-foreground">{similar.isLoading ? "Comparing…" : line ? `Like these: ${line}` : "This and the next ones like it"}</span>
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-        </button>
+        <Separator />
+        <Item asChild size="xs">
+          <a href="#similar" onClick={(e) => { e.preventDefault(); setOpen(false); onSimilar(); }}>
+            <ItemMedia variant="icon"><RiSparklingLine /></ItemMedia>
+            <ItemContent><ItemTitle>Categorize similar posts…</ItemTitle><ItemDescription>{similar.isLoading ? "Comparing…" : line ? `Like these: ${line}` : "This and the next ones like it"}</ItemDescription></ItemContent>
+          </a>
+        </Item>
       </PopoverContent>
     </Popover>
   );
@@ -133,50 +134,33 @@ export function SimilarDrawer({ picked, onClose, onDone }: { picked: MessageReco
 
   return (
     <Drawer open onClose={onClose} title="Categorize similar posts" about={`Worked out from the ${posts(Math.min(ids.length, COMPARED))} you picked.`}
-      footer={<div className={cn(drawerActions, "ml-auto")}>
-        <Button variant="outline" className={settingsButton} onClick={onClose}>Cancel</Button>
-        <Button className={settingsButton} disabled={busy || !chosen.length || !into.length} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}Categorize</Button>
-      </div>}>
-      <section className="grid gap-2">
-        <h3 className="font-semibold">{ids.length === 1 ? "What this post has" : "What they have in common"}</h3>
-        {isLoading && <Skeleton className="h-28 rounded-lg" />}
-        {error && <p className="text-destructive">{error.message}</p>}
-        {data && !traits.length && <p className="rounded-lg border px-3 py-3 text-muted-foreground">Nothing that a rule could look for. Pick posts that are more alike, or put these in a category by hand.</p>}
-        {traits.length > 0 && (
-          <div className="divide-y rounded-lg border bg-card">
-            {traits.map((t, i) => (
-              <label key={i} className="flex min-h-10 cursor-pointer items-center gap-2.5 px-3 py-1.5 max-md:min-h-12">
-                <Checkbox checked={chosen.includes(i)} onCheckedChange={(v) => setTicked(v === true ? [...chosen, i].sort((a, b) => a - b) : chosen.filter((x) => x !== i))} />
-                <span className="w-32 shrink-0 truncate text-muted-foreground first-letter:uppercase">{t.label}</span>
-                <span className="min-w-0 flex-1 font-medium break-words">{t.detail}</span>
-              </label>
-            ))}
-          </div>
-        )}
-        {traits.length > 1 && <p className="text-xs text-muted-foreground">A post has to match everything ticked.</p>}
-      </section>
-
-      <section className="grid gap-2">
-        <h3 className="font-semibold">Put them in</h3>
-        <CategoryField one label="Category" value={into} onChange={setInto} />
-      </section>
-
-      {traits.length > 0 && (
-        <section className="grid gap-2">
-          <h3 className="flex items-baseline justify-between gap-3 font-semibold">Also caught<span role="status" className="text-xs font-normal text-muted-foreground">{!chosen.length ? "Tick at least one" : others.length ? `${caught.length} of the ${others.length} other recent posts` : "No other posts yet"}</span></h3>
-          {caught.length > 0 && (
-            <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border bg-card">
-              {caught.map((o) => <li key={o.id} className="truncate px-3 py-1.5">{o.title.replace(tag, "") || "(empty post)"}</li>)}
-            </ul>
-          )}
-          {chosen.length > 0 && others.length > 0 && caught.length === 0 && <p className="text-xs text-muted-foreground">None of them. New posts that match will be.</p>}
-          <label className="flex cursor-pointer items-center justify-between gap-3 py-1">
-            <span><span className="block font-medium">Include posts already here</span><span className="block text-xs text-muted-foreground">Off: only the ones you picked, and new ones.</span></span>
-            <Switch checked={older} onCheckedChange={setOlder} aria-label="Include posts already here" />
-          </label>
-        </section>
+      footer={<>
+        <Button disabled={busy || !chosen.length || !into.length} onClick={() => void save()}>{busy && <Spinner />}Categorize</Button>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+      </>}>
+      {isLoading && <Skeleton className="h-28" />}
+      {error && <Alert variant="destructive"><AlertTitle>{error.message}</AlertTitle></Alert>}
+      {data && (
+        <FieldSet>
+          <FieldLegend variant="label">{ids.length === 1 ? "What this post has" : "What they have in common"}</FieldLegend>
+          <FieldDescription>{!traits.length ? "Nothing that a rule could look for. Pick posts that are more alike, or put these in a category by hand." : traits.length > 1 ? "A post has to match everything ticked." : "Posts with this are put in the category."}</FieldDescription>
+          <FieldGroup data-slot="checkbox-group">
+            {traits.map((t, i) => <CheckField key={i} title={t.detail} text={t.label[0].toUpperCase() + t.label.slice(1)} checked={chosen.includes(i)} onChange={(v) => setTicked(v ? [...chosen, i].sort((a, b) => a - b) : chosen.filter((x) => x !== i))} />)}
+          </FieldGroup>
+        </FieldSet>
       )}
-      <p className="text-xs text-muted-foreground">This makes a Sort rule. You can change it or switch it off under Inbox settings, Rules.</p>
+      <Labelled group label="Put them in"><CategoryField one label="Category" value={into} onChange={setInto} /></Labelled>
+      {traits.length > 0 && (
+        <>
+          <FieldSet>
+            <FieldLegend variant="label">Also caught</FieldLegend>
+            <FieldDescription role="status">{!chosen.length ? "Tick at least one" : !others.length ? "No other posts yet" : caught.length ? `${caught.length} of the ${others.length} other recent posts` : "None of the other recent posts. New posts that match will be."}</FieldDescription>
+            {caught.length > 0 && <ul className="list-disc pl-4 text-sm">{caught.map((o) => <li key={o.id}>{o.title.replace(tag, "") || "(empty post)"}</li>)}</ul>}
+          </FieldSet>
+          <SwitchField title="Include posts already here" text="Off: only the ones you picked, and new ones." checked={older} onChange={setOlder} />
+        </>
+      )}
+      <FieldDescription>This makes a Sort rule. You can change it or switch it off under Inbox settings, Rules.</FieldDescription>
     </Drawer>
   );
 }
@@ -187,14 +171,14 @@ export function PickedPane({ picked, onSimilar }: { picked: MessageRecord[]; onS
   const { data, isLoading } = useSimilar(picked.map((m) => m.id), !readOnly);
   const line = data ? traitLine(data.traits) : "";
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center">
-      <p className="font-semibold">{posts(picked.length)} selected</p>
-      {!readOnly && (
-        <>
-          <p className="max-w-sm text-pretty text-muted-foreground">{isLoading ? "Looking for what they share…" : line ? <>They share: <span className="font-medium text-foreground">{line}</span></> : "They have nothing in common that a rule could look for."}</p>
-          {line && <Button className="mt-3" onClick={onSimilar}><Sparkles />Categorize similar posts</Button>}
-        </>
-      )}
+    <div className="flex h-full">
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{posts(picked.length)} selected</EmptyTitle>
+          {!readOnly && <EmptyDescription>{isLoading ? "Looking for what they share…" : line ? `They share: ${line}` : "They have nothing in common that a rule could look for."}</EmptyDescription>}
+        </EmptyHeader>
+        {!readOnly && line && <EmptyContent><Button onClick={onSimilar}><RiSparklingLine />Categorize similar posts</Button></EmptyContent>}
+      </Empty>
     </div>
   );
 }

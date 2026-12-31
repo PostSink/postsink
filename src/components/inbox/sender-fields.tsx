@@ -1,8 +1,8 @@
 import { ConfigureProvider } from "@/components/configure-provider";
 import { SenderSection, type Draft } from "@/components/inbox-form";
-import { choiceTile } from "@/components/settings-panel";
+import { Choices } from "@/components/settings-panel";
 import { useInstance } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { FieldGroup } from "@/components/ui/field";
 import type { ForwardProvider } from "@shared/types";
 
 export const providerName = (p: ForwardProvider) => (p === "resend" ? "Resend" : "Cloudflare Worker");
@@ -21,16 +21,11 @@ export function SenderFields({ d, set }: { d: Draft; set: (patch: Partial<Draft>
   const { data } = useInstance();
   if (!data) return null;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid gap-2.5 sm:grid-cols-2" role="group" aria-label="Send with">
-        {(["cloudflare", "resend"] as const).map((p) => (
-          <button key={p} type="button" aria-pressed={provider === p} onClick={() => set({ forward_provider: p, sender_domain: "" })} className={cn(choiceTile(provider === p), "px-3 py-2")}>
-            <span className="block font-medium">{providerName(p)}</span>
-            <span className="text-xs text-muted-foreground">{(p === "resend" ? data.instance.resend.configured : data.instance.cloudflare.configured) ? (p === "cloudflare" ? "Ready" : "Connected") : p === "cloudflare" ? "No domain yet" : "Not connected"}</span>
-          </button>
-        ))}
-      </div>
+    <FieldGroup>
+      <Choices label="Send with" value={provider} onChange={(p) => set({ forward_provider: p, sender_domain: "" })} options={(["cloudflare", "resend"] as const).map((p) => ({
+        value: p, title: providerName(p), text: (p === "resend" ? data.instance.resend.configured : data.instance.cloudflare.configured) ? (p === "cloudflare" ? "Ready" : "Connected") : p === "cloudflare" ? "No domain yet" : "Not connected",
+      }))} />
       {!connected ? <ConfigureProvider provider={provider} /> : <SenderSection d={d} set={set} />}
-    </div>
+    </FieldGroup>
   );
 }

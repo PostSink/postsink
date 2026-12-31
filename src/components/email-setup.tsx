@@ -1,17 +1,22 @@
 import { useState } from "react";
-import { AlertTriangle, BarChart3, CheckCircle2, ExternalLink, Loader2, Send, X } from "lucide-react";
+import { RiAlertLine, RiBarChartLine, RiCheckboxCircleLine, RiCloseLine, RiExternalLinkLine, RiSendPlaneLine } from "@remixicon/react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { About, ConnectorHead, Panel, PanelTable, Row, settingsButton, settingsField } from "@/components/settings-panel";
+import { About, ConnectorHead, Labelled, Panel, PanelTable, Row } from "@/components/settings-panel";
 import { api, fmtTime, useApiMutation, useDestinations, useDomains, useSenderStats, type StatsTarget } from "@/lib/api";
 import { Drawer } from "@/components/inbox/drawer";
 import type { DestinationAddress, DnsRecordCheck, ForwardProvider, SendingDomain, TestFailure, TestState } from "@shared/types";
 import { settingsPath } from "@/lib/scope";
-import { cn } from "@/lib/utils";
 
 const SENDING_PAGE = "https://dash.cloudflare.com/?to=/:account/email-service/sending";
 const ROUTING_PAGE = "https://dash.cloudflare.com/?to=/:account/email/routing/addresses";
@@ -26,14 +31,12 @@ const NAME: Record<ForwardProvider, string> = { cloudflare: "Cloudflare", resend
 
 /** Whether a test has been delivered. Only a tested domain or address can be chosen by an inbox. */
 function TestBadge({ test }: { test: TestState }) {
-  return test.status === "tested"
-    ? <span className="inline-flex items-center gap-1.5 font-semibold text-ok"><CheckCircle2 className="size-4" aria-hidden /> Tested</span>
-    : <span className="font-semibold text-muted-foreground">Pending</span>;
+  return test.status === "tested" ? <Badge variant="secondary"><RiCheckboxCircleLine aria-hidden />Tested</Badge> : <Badge variant="outline">Pending</Badge>;
 }
 
 /** The three states: Pending, Tested, or Error (a failed test), which opens what went wrong and how to fix it. */
 function StatusCell({ test, name, onError }: { test: TestState; name: string; onError: () => void }) {
-  if (test.status !== "tested" && test.failure) return <Button size="sm" className="bg-destructive text-white hover:bg-destructive/90" aria-label={`Error details for ${name}`} onClick={onError}>Error</Button>;
+  if (test.status !== "tested" && test.failure) return <Button variant="destructive" size="sm" aria-label={`Error details for ${name}`} onClick={onError}>Error</Button>;
   return <TestBadge test={test} />;
 }
 
@@ -56,27 +59,21 @@ function ErrorDrawer({ name, failure, records, onClose, onRetry }: { name: strin
   const link = failure.link ? LINKS[failure.link] : null;
   return (
     <Drawer open onClose={onClose} title={name} footer={<>
-      <Button variant="outline" className={settingsButton} onClick={onClose}>Close</Button>
-      <Button variant="outline" className={settingsButton} onClick={onRetry}>Send test again</Button>
+      {link && <Button asChild><a href={link.href} target="_blank" rel="noreferrer">{link.label} <RiExternalLinkLine /></a></Button>}
+      <Button variant="outline" onClick={onRetry}>Send test again</Button>
+      <Button variant="outline" onClick={onClose}>Close</Button>
     </>}>
-      <section role="alert" className="flex flex-col gap-1.5">
-        <h3 className="font-semibold text-destructive">Error</h3>
-        <p className="break-words">{failure.message}</p>
-        {failure.at > 0 && <p className="text-xs text-muted-foreground">Tried {fmtTime(failure.at)}</p>}
-      </section>
-      <section className="flex flex-col gap-1.5">
-        <h3 className="font-semibold">How to fix it</h3>
-        <ol className="list-decimal space-y-1 pl-5">{stepsFor(failure).map((t) => <li key={t}>{t}</li>)}</ol>
-      </section>
+      <Alert variant="destructive"><RiAlertLine /><AlertTitle>{failure.message}</AlertTitle>{failure.at > 0 && <AlertDescription>Tried {fmtTime(failure.at)}</AlertDescription>}</Alert>
+      <Labelled group label="How to fix it"><ol className="list-decimal pl-4 text-sm">{stepsFor(failure).map((t) => <li key={t}>{t}</li>)}</ol></Labelled>
       {records.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h3 className="font-semibold">Records to add</h3>
-          {records.map((r) => (
-            <div key={r.record} className="rounded-lg border px-4 py-3 font-mono text-xs break-all"><b>{r.record}</b> · TXT · {r.name}<br />{r.status === "wrong" ? <>found <i>{r.found}</i>, needs </> : null}{r.expected}</div>
-          ))}
-        </section>
+        <Labelled group label="Records to add">
+          <ItemGroup>{records.map((r) => (
+            <Item key={r.record} role="listitem" variant="outline">
+              <ItemContent><ItemTitle>{r.record} · TXT</ItemTitle><code className="text-xs break-all">{r.name}<br />{r.status === "wrong" ? <>found <i>{r.found}</i>, needs </> : null}{r.expected}</code></ItemContent>
+            </Item>
+          ))}</ItemGroup>
+        </Labelled>
       )}
-      {link && <Button asChild className={cn(settingsButton, "self-start")}><a href={link.href} target="_blank" rel="noreferrer">{link.label} <ExternalLink /></a></Button>}
     </Drawer>
   );
 }
@@ -111,39 +108,32 @@ function SendTest({ domains, addresses, from, to, onClose }: {
           <AlertDialogTitle>Send a test email</AlertDialogTitle>
           <AlertDialogDescription>If it arrives, the domain and the address both work together.</AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="flex flex-col gap-1.5 text-sm font-medium">
-          <label htmlFor="test-from">From</label>
-          <Select value={domain} onValueChange={setDomain} disabled={!!from}>
-            <SelectTrigger id="test-from" className={settingsField}><SelectValue placeholder="Choose a domain" /></SelectTrigger>
-            <SelectContent>
-              {(["cloudflare", "resend"] as const).map((p) => {
-                const list = live.filter((d) => d.provider === p);
-                return list.length > 0 && <SelectGroup key={p}><SelectLabel>{NAME[p]}</SelectLabel>{list.map((d) => <SelectItem key={`${p}/${d.name}`} value={`${p}/${d.name}`}>postsink@{d.name}</SelectItem>)}</SelectGroup>;
-              })}
-            </SelectContent>
-          </Select>
-        </div>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">To
-          <Input type="email" required list="test-recipients" autoComplete="off" placeholder="you@example.com" className={settingsField} value={email} disabled={!!to} onChange={(e) => setEmail(e.target.value)} />
-          <datalist id="test-recipients">{addresses.map((a) => <option key={a} value={a} />)}</datalist>
-          <span className="text-xs font-normal text-muted-foreground">An address you can read. Cloudflare on Workers Free needs it approved there.</span>
-        </label>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="test-from">From</FieldLabel>
+            <Select value={domain} onValueChange={setDomain} disabled={!!from}>
+              <SelectTrigger id="test-from"><SelectValue placeholder="Choose a domain" /></SelectTrigger>
+              <SelectContent>
+                {(["cloudflare", "resend"] as const).map((p) => {
+                  const list = live.filter((d) => d.provider === p);
+                  return list.length > 0 && <SelectGroup key={p}><SelectLabel>{NAME[p]}</SelectLabel>{list.map((d) => <SelectItem key={`${p}/${d.name}`} value={`${p}/${d.name}`}>postsink@{d.name}</SelectItem>)}</SelectGroup>;
+                })}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="test-to">To</FieldLabel>
+            <Input id="test-to" type="email" required list="test-recipients" autoComplete="off" placeholder="you@example.com" value={email} disabled={!!to} onChange={(e) => setEmail(e.target.value)} />
+            <datalist id="test-recipients">{addresses.map((a) => <option key={a} value={a} />)}</datalist>
+            <FieldDescription>An address you can read. Cloudflare on Workers Free needs it approved there.</FieldDescription>
+          </Field>
+        </FieldGroup>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <AlertDialogAction disabled={busy || !domain || !email.trim()} onClick={(e) => { e.preventDefault(); void go(); }}>{busy && <Loader2 className="animate-spin" />}Send test</AlertDialogAction>
+          <AlertDialogAction disabled={busy || !domain || !email.trim()} onClick={(e) => { e.preventDefault(); void go(); }}>{busy && <Spinner />}Send test</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-/** A figure and what it counts. */
-function Figure({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border px-4 py-3">
-      <div className="text-lg font-semibold tabular-nums">{children}</div>
-      <div className="text-xs text-muted-foreground">{label}</div>
-    </div>
   );
 }
 
@@ -156,50 +146,37 @@ function StatsDrawer({ target, name, test, onClose }: { target: StatsTarget; nam
   const { data, isLoading, error } = useSenderStats(target);
   const s = data?.stats;
   return (
-    <Drawer open onClose={onClose} title={name} footer={<Button variant="outline" className={settingsButton} onClick={onClose}>Close</Button>}>
-      <section className="flex flex-col gap-1.5">
-        <h3 className="font-semibold">Status</h3>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">{test.status !== "tested" && test.failure ? <span className="font-semibold text-destructive">Error</span> : <TestBadge test={test} />}{test.at && <span className="text-xs text-muted-foreground">{test.status === "tested" ? "Last delivered" : "Last tried"} {fmtTime(test.at)}</span>}</div>
-      </section>
-      {isLoading && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Counting…</p>}
-      {error && <p className="flex items-center gap-2 text-destructive"><AlertTriangle className="size-4" /> Couldn't load stats. {(error as Error).message}</p>}
+    <Drawer open onClose={onClose} title={name} footer={<Button variant="outline" onClick={onClose}>Close</Button>}>
+      <div className="flex flex-wrap items-center gap-2">
+        {test.status !== "tested" && test.failure ? <Badge variant="destructive">Error</Badge> : <TestBadge test={test} />}
+        {test.at && <span className="text-sm text-muted-foreground">{test.status === "tested" ? "Last delivered" : "Last tried"} {fmtTime(test.at)}</span>}
+      </div>
+      {isLoading && <Spinner />}
+      {error && <Alert variant="destructive"><RiAlertLine /><AlertTitle>Couldn't load stats</AlertTitle><AlertDescription>{(error as Error).message}</AlertDescription></Alert>}
       {s && (
         <>
-          <section className="flex flex-col gap-3">
-            <h3 className="font-semibold">{kind === "domain" ? "Emails sent from it" : "Emails sent to it"}</h3>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Figure label="Delivered">{s.sent.toLocaleString()}</Figure>
-              <Figure label="Failed">{s.failed.toLocaleString()}</Figure>
-              <Figure label="Last 30 days">{s.sent_30d.toLocaleString()}</Figure>
-              <Figure label="Last delivered">{s.last_sent_at ? <span className="text-base">{fmtTime(s.last_sent_at)}</span> : "Never"}</Figure>
-            </div>
-            {s.last_failure && (
-              <div role="alert" className="flex flex-col gap-1 rounded-lg border border-destructive/40 px-4 py-3 text-xs">
-                <span className="font-semibold text-destructive">Last failure · {fmtTime(s.last_failure.at)}</span>
-                <span className="break-words">{s.last_failure.message || s.last_failure.code || "The provider didn't say why."}</span>
-                {s.last_failure.code && s.last_failure.message && <span className="font-mono text-xs text-muted-foreground">{s.last_failure.code}</span>}
-              </div>
-            )}
-          </section>
-          <section className="flex flex-col gap-2.5">
-            <h3 className="font-semibold">Using it{s.inboxes.length > 0 && <span className="ml-2 font-normal text-muted-foreground">{s.inboxes.length}</span>}</h3>
+          <Labelled group label={kind === "domain" ? "Emails sent from it" : "Emails sent to it"}>
+            <Table><TableBody>
+              {([["Delivered", s.sent.toLocaleString()], ["Failed", s.failed.toLocaleString()], ["Last 30 days", s.sent_30d.toLocaleString()], ["Last delivered", s.last_sent_at ? fmtTime(s.last_sent_at) : "Never"]] as const).map(([k, v]) => <TableRow key={k}><TableHead scope="row">{k}</TableHead><TableCell>{v}</TableCell></TableRow>)}
+            </TableBody></Table>
+          </Labelled>
+          {s.last_failure && (
+            <Alert variant="destructive"><RiAlertLine /><AlertTitle>Last failure · {fmtTime(s.last_failure.at)}</AlertTitle>
+              <AlertDescription><p>{s.last_failure.message || s.last_failure.code || "The provider didn't say why."}</p>{s.last_failure.code && s.last_failure.message && <code>{s.last_failure.code}</code>}</AlertDescription>
+            </Alert>
+          )}
+          <Labelled group label="Using it" help={kind === "domain" ? "Counted from the inbox as it is set up now." : undefined}>
             {s.inboxes.length === 0
-              ? <p className="text-muted-foreground">{kind === "domain" ? "Nothing is sent from this domain." : "Nothing is relayed to this address."}</p>
+              ? <FieldDescription>{kind === "domain" ? "Nothing is sent from this domain." : "Nothing is relayed to this address."}</FieldDescription>
               : (
-                <ul className="divide-y rounded-lg border">
-                  {s.inboxes.map((i) => (
-                    <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
-                      <div className="min-w-0">
-                        <Link className="font-medium break-words underline-offset-2 hover:underline" to={settingsPath("relays")} onClick={onClose}>{i.name}</Link>
-                        <div className="text-xs text-muted-foreground">{i.forwarding ? "Sending email copies" : "Email copies are off"}{i.last_at ? ` · last ${fmtTime(i.last_at)}` : ""}</div>
-                      </div>
-                      <div className="text-xs tabular-nums text-muted-foreground">{i.sent.toLocaleString()} delivered{i.failed > 0 && <span className="text-destructive"> · {i.failed.toLocaleString()} failed</span>}</div>
-                    </li>
-                  ))}
-                </ul>
+                <ItemGroup>{s.inboxes.map((i) => (
+                  <Item key={i.id} asChild variant="outline"><Link to={settingsPath("relays")} onClick={onClose}>
+                    <ItemContent><ItemTitle>{i.name}</ItemTitle><ItemDescription>{i.forwarding ? "Sending email copies" : "Email copies are off"}{i.last_at ? ` · last ${fmtTime(i.last_at)}` : ""}</ItemDescription></ItemContent>
+                    <ItemActions><Badge variant="secondary">{i.sent.toLocaleString()} delivered</Badge>{i.failed > 0 && <Badge variant="destructive">{i.failed.toLocaleString()} failed</Badge>}</ItemActions>
+                  </Link></Item>
+                ))}</ItemGroup>
               )}
-          </section>
-          {kind === "domain" && <p className="text-xs text-muted-foreground">Counted from the inbox as it is set up now.</p>}
+          </Labelled>
         </>
       )}
     </Drawer>
@@ -233,9 +210,9 @@ export function ProviderDomains({ provider }: { provider: ForwardProvider }) {
   return (
     <>
       <Panel>
-        <Row>
-          <About heading title="Domains" className="flex-[1_1_16rem]">{domainNote(provider, !!data?.resend.domains_readable)}</About>
-          <form className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-nowrap" onSubmit={async (e) => {
+        <Row orientation="responsive">
+          <About title="Domains">{domainNote(provider, !!data?.resend.domains_readable)}</About>
+          <form className="flex flex-1 gap-2" onSubmit={async (e) => {
             e.preventDefault();
             try {
               const r = await add.mutateAsync(name.trim().toLowerCase());
@@ -244,27 +221,27 @@ export function ProviderDomains({ provider }: { provider: ForwardProvider }) {
               else toast.message(`${r.domain.name} added`, { description: "Its DNS records weren’t all found yet. See what’s missing below." });
             } catch (err) { toast.error((err as Error).message); }
           }}>
-            <Input required aria-label={`${NAME[provider]} domain to add`} placeholder="example.com" autoCapitalize="none" spellCheck={false} className={cn(settingsField, "w-56 max-sm:w-auto max-sm:flex-1")} value={name} onChange={(e) => setName(e.target.value)} />
-            <Button type="submit" className={settingsButton} disabled={add.isPending}>{add.isPending && <Loader2 className="animate-spin" />} Add</Button>
+            <Input required aria-label={`${NAME[provider]} domain to add`} placeholder="example.com" autoCapitalize="none" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} />
+            <Button type="submit" disabled={add.isPending}>{add.isPending && <Spinner />} Add</Button>
           </form>
         </Row>
-        {isLoading && <Row className="justify-start text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Getting your domains…</Row>}
-        {error && <Row className="justify-start text-destructive"><AlertTriangle className="size-4" /> Couldn't load domains. {(error as Error).message}</Row>}
+        {isLoading && <Row><Spinner /><FieldDescription>Getting your domains…</FieldDescription></Row>}
+        {error && <FieldError>Couldn't load domains. {(error as Error).message}</FieldError>}
         {data && (
-          <PanelTable head={[["Domain", "32%"], ["Status", "18%"], ["Stats", "14%"], ["", "36%"]]}>
-            {domains.length === 0 && <tr><td colSpan={4} className="text-muted-foreground">No domains yet. Add the domain you send from.</td></tr>}
+          <PanelTable head={["Domain", "Status", "Stats", ""]}>
+            {domains.length === 0 && <TableRow><TableCell colSpan={4}>No domains yet. Add the domain you send from.</TableCell></TableRow>}
             {domains.map((d) => (
-              <tr key={d.name}>
-                <th scope="row" className="font-medium break-words">{d.name}{d.source === "listed" && !d.enabled && <span className="block text-xs font-normal text-muted-foreground">Not verified in Resend yet</span>}</th>
-                <td data-label="Status"><StatusCell test={d.test} name={d.name} onError={() => setErrored(d)} /></td>
-                <td data-label="Stats"><Button variant="outline" className={settingsButton} onClick={() => setStats(d)}><BarChart3 /> Stats</Button></td>
-                <td className="max-sm:col-span-full">
-                  <div className="flex gap-2 max-sm:[&>:first-child]:flex-1">
-                    <Button variant="outline" className={settingsButton} onClick={() => setTesting(d)}><Send /> Send test</Button>
-                    {d.source === "added" && <Button variant="outline" size="icon" className="max-md:size-10" aria-label={`Remove ${d.name}`} onClick={() => setDel(d)}><X /></Button>}
+              <TableRow key={d.name}>
+                <TableCell>{d.name}{d.source === "listed" && !d.enabled && <FieldDescription>Not verified in Resend yet</FieldDescription>}</TableCell>
+                <TableCell><StatusCell test={d.test} name={d.name} onError={() => setErrored(d)} /></TableCell>
+                <TableCell><Button variant="outline" size="sm" onClick={() => setStats(d)}><RiBarChartLine /> Stats</Button></TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setTesting(d)}><RiSendPlaneLine /> Send test</Button>
+                    {d.source === "added" && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${d.name}`} onClick={() => setDel(d)}><RiCloseLine /></Button>}
                   </div>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
           </PanelTable>
         )}
@@ -299,8 +276,8 @@ export function CloudflareProvider() {
   return (
     <>
       <Panel>
-        <ConnectorHead mark="Cf" name="Cloudflare Worker" connected={connected} status={connected ? "Ready to send" : "No domain tested yet"} />
-        <Row className="text-muted-foreground"><p>Sends through this Worker's own <code className="font-mono text-xs">send_email</code> binding, so there is nothing to connect. Add a domain onboarded for Email Sending in the Cloudflare account this Worker runs in.</p></Row>
+        <ConnectorHead name="Cloudflare Worker" connected={connected} status={connected ? "Ready to send" : "No domain tested yet"} />
+        <Row><FieldDescription>Sends through this Worker's own <code>send_email</code> binding, so there is nothing to connect. Add a domain onboarded for Email Sending in the Cloudflare account this Worker runs in.</FieldDescription></Row>
       </Panel>
       <ProviderDomains provider="cloudflare" />
     </>
@@ -332,39 +309,39 @@ export function EmailDestinations() {
   return (
     <>
       <Panel>
-        <Row>
-          <About heading title="Emails" className="flex-[1_1_16rem]">
+        <Row orientation="responsive">
+          <About title="Emails">
             Send a test to each address. Only tested ones can be used.
           </About>
-          <form className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-nowrap" onSubmit={async (e) => {
+          <form className="flex flex-1 gap-2" onSubmit={async (e) => {
             e.preventDefault();
             try { await add.mutateAsync(email.trim().toLowerCase()); toast.success(`${email} added`); setEmail(""); } catch (err) { toast.error((err as Error).message); }
           }}>
-            <Input type="email" required aria-label="Address to add" placeholder="you@example.com" className={cn(settingsField, "w-56 max-sm:w-auto max-sm:flex-1")} value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Button type="submit" className={settingsButton} disabled={add.isPending}>{add.isPending && <Loader2 className="animate-spin" />} Add</Button>
+            <Input type="email" required aria-label="Address to add" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Button type="submit" disabled={add.isPending}>{add.isPending && <Spinner />} Add</Button>
           </form>
         </Row>
-        {isLoading && <Row className="justify-start text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Getting your addresses…</Row>}
-        {error && <Row className="justify-start text-destructive"><AlertTriangle className="size-4" /> Couldn't load addresses. {(error as Error).message}</Row>}
+        {isLoading && <Row><Spinner /><FieldDescription>Getting your addresses…</FieldDescription></Row>}
+        {error && <FieldError>Couldn't load addresses. {(error as Error).message}</FieldError>}
         {data && (
-          <PanelTable head={[["Address", "36%"], ["Status", "18%"], ["Stats", "14%"], ["", "32%"]]}>
-            {data.addresses.length === 0 && <tr><td colSpan={4} className="text-muted-foreground">No addresses yet.</td></tr>}
+          <PanelTable head={["Address", "Status", "Stats", ""]}>
+            {data.addresses.length === 0 && <TableRow><TableCell colSpan={4}>No addresses yet.</TableCell></TableRow>}
             {data.addresses.map((a) => (
-              <tr key={a.id}>
-                <th scope="row" className="font-medium break-words">{a.email}{providerNote(a) && <span className="block text-xs font-normal text-muted-foreground">{providerNote(a)}</span>}</th>
-                <td data-label="Status"><StatusCell test={a.test} name={a.email} onError={() => setErrored(a)} /></td>
-                <td data-label="Stats"><Button variant="outline" className={settingsButton} onClick={() => setStats(a)}><BarChart3 /> Stats</Button></td>
-                <td className="max-sm:col-span-full">
-                  <div className="flex gap-2 max-sm:[&>:first-child]:flex-1">
-                    <Button variant="outline" className={settingsButton} disabled={!canTest} title={canTest ? undefined : "Add a domain under Email providers first"} onClick={() => setTesting(a)}><Send /> Send test</Button>
-                    <Button variant="outline" size="icon" className="max-md:size-10" aria-label={`Remove ${a.email}`} onClick={() => setDel(a)}><X /></Button>
+              <TableRow key={a.id}>
+                <TableCell>{a.email}{providerNote(a) && <FieldDescription>{providerNote(a)}</FieldDescription>}</TableCell>
+                <TableCell><StatusCell test={a.test} name={a.email} onError={() => setErrored(a)} /></TableCell>
+                <TableCell><Button variant="outline" size="sm" onClick={() => setStats(a)}><RiBarChartLine /> Stats</Button></TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" size="sm" disabled={!canTest} title={canTest ? undefined : "Add a domain under Email providers first"} onClick={() => setTesting(a)}><RiSendPlaneLine /> Send test</Button>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Remove ${a.email}`} onClick={() => setDel(a)}><RiCloseLine /></Button>
                   </div>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
           </PanelTable>
         )}
-        {data && data.addresses.length > 0 && !canTest && <Row className="text-xs text-muted-foreground">Add a domain under <Link className="underline underline-offset-2" to="/settings?tab=providers">Email providers</Link> to send a test.</Row>}
+        {data && data.addresses.length > 0 && !canTest && <Row><FieldDescription>Add a domain under <Link to="/settings?tab=providers">Email providers</Link> to send a test.</FieldDescription></Row>}
       </Panel>
 
       {errored && (() => {

@@ -7,11 +7,12 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSidebar } from "@/components/ui/sidebar";
 import { api, useSession } from "@/lib/api";
 import { GUIDES, type TourStep } from "@/lib/tour-guides";
-import { cn } from "@/lib/utils";
 import { NO_TOUR, TOUR_GUIDES, parseTour, type TourGuide, type TourState } from "@shared/tour";
 
 interface TourApi {
@@ -285,24 +286,20 @@ function TourLayer({ guide, onEnd }: { guide: TourGuide; onEnd: (skipped: boolea
     // The layer takes every press, so nothing under it changes while a step is shown.
     <div ref={layer} data-tour-layer="" className="fixed inset-0 z-[60]" onPointerDown={(e) => e.stopPropagation()}>
       {spot
-        ? <div aria-hidden className="pointer-events-none absolute rounded-xl shadow-[0_0_0_9999px_rgb(0_0_0/0.5)] ring-2 ring-primary motion-safe:transition-[left,top,width,height] motion-safe:duration-300 motion-safe:ease-out dark:shadow-[0_0_0_9999px_rgb(0_0_0/0.62)]" style={spot} />
+        ? <div aria-hidden className="pointer-events-none absolute rounded-lg shadow-[0_0_0_9999px_rgb(0_0_0/0.5)] ring-2 ring-primary motion-safe:transition-[left,top,width,height] motion-safe:duration-300 motion-safe:ease-out dark:shadow-[0_0_0_9999px_rgb(0_0_0/0.62)]" style={spot} />
         : <div aria-hidden className="absolute inset-0 bg-black/50 dark:bg-black/60" />}
-      <div ref={card} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`} tabIndex={-1} onKeyDown={onKeyDown}
-        className={cn("absolute w-[min(320px,calc(100%-24px))] rounded-xl border bg-popover p-3.5 text-popover-foreground shadow-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-          where && "motion-safe:transition-[top,left] motion-safe:duration-300 motion-safe:ease-out")}
+      <div ref={card} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`} tabIndex={-1} onKeyDown={onKeyDown} className="absolute w-80 max-w-[calc(100%-1.5rem)] outline-none"
         style={where ? { top: where.top, left: where.left } : { top: 0, left: 0, visibility: "hidden" }}>
-        <div key={shown.at} className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300">
-          <p className="text-xs font-medium text-muted-foreground" aria-hidden>{shown.at + 1} of {steps.length}</p>
-          <h2 id={`${id}-title`} className="mt-0.5 font-semibold text-balance">{step.title}</h2>
-          <p id={`${id}-body`} className="mt-1 text-pretty text-muted-foreground">{body}</p>
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          <Button variant="ghost" className="text-muted-foreground max-md:h-10" onClick={() => finish(true)}>Skip</Button>
-          <div className="ml-auto flex gap-2">
-            {shown.at > 0 && <Button variant="outline" className="max-md:h-10" disabled={moving} onClick={() => go(shown.at - 1)}>Back</Button>}
-            <Button className="max-md:h-10" disabled={moving} onClick={() => go(shown.at + 1)}>{last ? "Done" : "Next"}</Button>
-          </div>
-        </div>
+        <Card>
+          <CardHeader><CardTitle id={`${id}-title`}>{step.title}</CardTitle><CardDescription id={`${id}-body`}>{body}</CardDescription><CardAction><Badge variant="secondary" aria-hidden>{shown.at + 1} of {steps.length}</Badge></CardAction></CardHeader>
+          <CardFooter>
+            <Button variant="ghost" onClick={() => finish(true)}>Skip</Button>
+            <div className="ml-auto flex gap-2">
+              {shown.at > 0 && <Button variant="outline" disabled={moving} onClick={() => go(shown.at - 1)}>Back</Button>}
+              <Button disabled={moving} onClick={() => go(shown.at + 1)}>{last ? "Done" : "Next"}</Button>
+            </div>
+          </CardFooter>
+        </Card>
       </div>
     </div>,
     host,

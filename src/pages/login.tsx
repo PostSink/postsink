@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Lock } from "lucide-react";
+import { RiLockLine } from "@remixicon/react";
 import { BrandMark } from "@/components/brand-mark";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -12,16 +13,14 @@ import { ApiError, api } from "@/lib/api";
 
 function Shell({ description, children }: { description: string; children: React.ReactNode }) {
   return (
-    <div className="relative grid min-h-svh place-items-center p-4">
-      <div className="absolute right-4 top-4"><ThemeToggle /></div>
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <div className="mb-2 flex size-10 items-center justify-center rounded-[25%] bg-primary text-primary-foreground"><BrandMark className="size-[22px]" /></div>
-          <CardTitle>PostSink</CardTitle>
-          <CardDescription>{description}</CardDescription>
-        </CardHeader>
-        {children}
-      </Card>
+    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
+      <div className="absolute top-4 right-4"><ThemeToggle /></div>
+      <div className="w-full max-w-sm">
+        <Card>
+          <CardHeader><CardTitle><div className="flex items-center gap-2"><div className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground"><BrandMark className="size-4" /></div>PostSink</div></CardTitle><CardDescription>{description}</CardDescription></CardHeader>
+          <CardContent>{children}</CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -62,20 +61,19 @@ function Forgot({ back }: { back: () => void }) {
   return (
     <Shell description="Reset it from your Cloudflare account.">
       <form onSubmit={submit}>
-        <CardContent>
-          <ol className="mb-5 list-decimal space-y-1 pl-4 text-sm text-muted-foreground">
+          <FieldGroup>
+          <ol className="list-decimal pl-4 text-muted-foreground">
             <li>Open your Worker, then <b>Settings → Variables and Secrets</b>.</li>
             <li>Add or replace a <b>Secret</b> named <code>ADMIN_PASSWORD</code>, at least {MIN} characters, and deploy.</li>
             <li>Enter it below. To change your password too, fill in a new one.</li>
           </ol>
-          <FieldGroup>
             <Field data-invalid={bad("admin_password")}>
               <FieldLabel htmlFor="admin-password"><code>ADMIN_PASSWORD</code></FieldLabel>
               <Input id="admin-password" type="password" autoFocus autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} aria-invalid={bad("admin_password")} />
               {bad("admin_password") ? <FieldError>{error!.message}</FieldError> : null}
             </Field>
             <Field data-invalid={bad("password")}>
-              <FieldLabel htmlFor="new-password">New password <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel>
+              <FieldLabel htmlFor="new-password">New password (optional)</FieldLabel>
               <Input id="new-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={bad("password")} />
               {bad("password") ? <FieldError>{error!.message}</FieldError> : <FieldDescription>At least {MIN} characters. Saving it signs out your other devices.</FieldDescription>}
             </Field>
@@ -85,12 +83,11 @@ function Forgot({ back }: { back: () => void }) {
               {bad("confirm") ? <FieldError>{error!.message}</FieldError> : null}
             </Field>
             {error && !error.field ? <FieldError>{error.message}</FieldError> : null}
+            <Field>
+              <Button type="submit" disabled={busy || !secret}>{busy ? <Spinner /> : <RiLockLine />} {password ? "Save and sign in" : "Sign in"}</Button>
+              <Button type="button" variant="outline" onClick={back}>Back to sign in</Button>
+            </Field>
           </FieldGroup>
-        </CardContent>
-        <CardFooter className="mt-4 flex-col gap-2">
-          <Button type="submit" className="w-full" disabled={busy || !secret}>{busy ? <Loader2 className="animate-spin" /> : <Lock />} {password ? "Save and sign in" : "Sign in"}</Button>
-          <Button type="button" variant="link" size="sm" onClick={back}>Back to sign in</Button>
-        </CardFooter>
       </form>
     </Shell>
   );
@@ -116,19 +113,17 @@ export default function Login() {
   return (
     <Shell description="Enter your password.">
       <form onSubmit={submit}>
-        <CardContent>
           <FieldGroup>
             <Field data-invalid={!!error}>
               <FieldLabel htmlFor="password">Password</FieldLabel>
               <Input id="password" type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error} />
               {error ? <FieldError>{error}</FieldError> : null}
             </Field>
+            <Field>
+              <Button type="submit" disabled={busy || !password}>{busy ? <Spinner /> : <RiLockLine />} Sign in</Button>
+              <Button type="button" variant="outline" onClick={() => setForgot(true)}>Forgot password?</Button>
+            </Field>
           </FieldGroup>
-        </CardContent>
-        <CardFooter className="mt-4 flex-col gap-2">
-          <Button type="submit" className="w-full" disabled={busy || !password}>{busy ? <Loader2 className="animate-spin" /> : <Lock />} Sign in</Button>
-          <Button type="button" variant="link" size="sm" onClick={() => setForgot(true)}>Forgot password?</Button>
-        </CardFooter>
       </form>
     </Shell>
   );

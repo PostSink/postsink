@@ -1,78 +1,97 @@
-// What Account settings is built from: cards ruled into rows, and the controls that sit in them.
+// What the settings pages are built from: shadcn's Card, Field and Table, as they come.
 
-import type { ComponentProps, ReactNode } from "react";
-import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { cloneElement, useId, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-/** Settings controls are the stock size, and a finger taller on a phone. */
-export const settingsButton = "px-3 max-md:h-10";
-export const settingsField = "bg-card max-md:h-10 dark:bg-input/30";
-
-export function Panel({ className, ...props }: ComponentProps<typeof Card>) {
-  return <Card className={cn("rise gap-0 divide-y rounded-[10px] py-0 shadow-none", className)} {...props} />;
+/** A card of rows. */
+export function Panel({ children, ...rest }: { children: ReactNode; "data-tour"?: string }) {
+  return <Card {...rest}><CardContent><FieldGroup>{children}</FieldGroup></CardContent></Card>;
 }
 
-/** What a row is about on the left, what can be done about it on the right; one under the other when narrow. */
-export function Row({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3", className)} {...props} />;
+/** What it is about, then what can be done about it. `responsive` is for a row with a text box: it goes under the text when narrow. */
+export function Row(props: Omit<ComponentProps<typeof Field>, "className">) {
+  return <Field orientation="horizontal" {...props} />;
 }
 
-/** A switch drawn a size up where a finger works it. */
-export const phoneSwitch = "max-sm:origin-right max-sm:scale-125";
-
-/** A heading row whose one button stays beside the title on a phone, instead of dropping under the text. */
-export const headRow = "max-sm:flex-nowrap max-sm:items-start max-sm:gap-x-3";
-
-export function Title({ children, className }: { children: ReactNode; className?: string }) {
-  return <h2 className={cn("text-sm font-semibold", className)}>{children}</h2>;
+export function Title({ children }: { children: ReactNode }) {
+  return <FieldTitle>{children}</FieldTitle>;
 }
 
-/** A name and one line about it. */
-export function About({ title, heading, children, className }: { title: ReactNode; heading?: boolean; children?: ReactNode; className?: string }) {
+/** A name and what there is to say about it. */
+export function About({ title, children }: { title: ReactNode; children?: ReactNode }) {
+  return <FieldContent><FieldTitle>{title}</FieldTitle>{children && <FieldDescription>{children}</FieldDescription>}</FieldContent>;
+}
+
+/** A label over a control. `group`: it holds more than one, so the label names the group. */
+export function Labelled({ label, help, error, group, children, ...rest }: { label: ReactNode; help?: ReactNode; error?: string; group?: boolean; children: ReactNode; "data-tour"?: string }) {
+  const id = useId();
   return (
-    <div className={cn("min-w-0", className)}>
-      {heading ? <Title>{title}</Title> : <div className="font-medium">{title}</div>}
-      {children && <div className="text-xs text-muted-foreground">{children}</div>}
-    </div>
+    <Field data-invalid={!!error || undefined} {...(group ? { "aria-labelledby": `${id}-label` } : {})} {...rest}>
+      {group ? <FieldTitle id={`${id}-label`}>{label}</FieldTitle> : <FieldLabel htmlFor={id}>{label}</FieldLabel>}
+      {group ? children : cloneElement(children as ReactElement<{ id?: string }>, { id })}
+      {error ? <FieldError>{error}</FieldError> : help && <FieldDescription>{help}</FieldDescription>}
+    </Field>
   );
 }
 
-/** One choice of a few, as a tile. */
-export function choiceTile(on: boolean) {
-  return cn("cursor-pointer rounded-lg border text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", on ? "border-primary bg-tint" : "border-border bg-card hover:bg-muted/50");
+export function SwitchField({ title, text, checked, onChange, disabled }: { title: ReactNode; text?: ReactNode; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+  const id = useId();
+  return (
+    <Field orientation="horizontal">
+      <FieldContent><FieldLabel htmlFor={id}>{title}</FieldLabel>{text && <FieldDescription>{text}</FieldDescription>}</FieldContent>
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </Field>
+  );
 }
 
-/** A mail relay's own panel head: its initials, whether it is connected, and what can be done. */
-export function ConnectorHead({ mark, name, connected, status, children }: { mark: string; name: string; connected: boolean; status: ReactNode; children?: ReactNode }) {
+export function CheckField({ title, text, checked, onChange, disabled }: { title: ReactNode; text?: ReactNode; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+  const id = useId();
+  return (
+    <Field orientation="horizontal" data-disabled={disabled || undefined}>
+      <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={(v) => onChange(v === true)} />
+      <FieldContent><FieldLabel htmlFor={id}>{title}</FieldLabel>{text && <FieldDescription>{text}</FieldDescription>}</FieldContent>
+    </Field>
+  );
+}
+
+/** One choice of a few, as shadcn's choice cards. */
+export function Choices<T extends string>({ value, onChange, options, label, ...rest }: { value: T | ""; onChange: (value: T) => void; options: { value: T; title: ReactNode; text?: ReactNode; disabled?: boolean }[]; label: string; "data-tour"?: string }) {
+  const id = useId();
+  return (
+    <RadioGroup value={value} onValueChange={(v) => onChange(v as T)} aria-label={label} {...rest}>
+      {options.map((o) => (
+        <FieldLabel key={o.value} htmlFor={`${id}-${o.value}`}>
+          <Field orientation="horizontal" data-disabled={o.disabled || undefined}>
+            <FieldContent><FieldTitle>{o.title}</FieldTitle>{o.text && <FieldDescription>{o.text}</FieldDescription>}</FieldContent>
+            <RadioGroupItem id={`${id}-${o.value}`} value={o.value} disabled={o.disabled} />
+          </Field>
+        </FieldLabel>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** A mail provider's head: whether it is connected, and what can be done. */
+export function ConnectorHead({ name, connected, status, children }: { name: string; connected: boolean; status: ReactNode; children?: ReactNode }) {
   return (
     <Row>
-      <div className="flex min-w-0 items-center gap-3.5">
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted font-semibold">{mark}</span>
-        <div className="min-w-0">
-          <Title>{name}</Title>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-            <span className={cn("size-2 shrink-0 rounded-full", connected ? "bg-ok" : "bg-muted-foreground")} />{status}
-          </div>
-        </div>
-      </div>
-      {children && <div className="flex flex-wrap gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">{children}</div>}
+      <FieldContent><FieldTitle>{name}</FieldTitle><FieldDescription role="status"><Badge variant={connected ? "secondary" : "outline"}>{status}</Badge></FieldDescription></FieldContent>
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </Row>
   );
 }
 
-/** On a phone each row stands by itself: its name, then its figures, each under the column name its `data-label` gives. */
-const stacked = "max-sm:block max-sm:min-w-0 max-sm:[&_thead]:hidden max-sm:[&_tbody]:block max-sm:[&_tbody_tr]:grid max-sm:[&_tbody_tr]:grid-cols-2 max-sm:[&_tbody_tr]:gap-x-4 max-sm:[&_tbody_tr]:gap-y-2.5 max-sm:[&_tbody_tr]:px-4 max-sm:[&_tbody_tr]:py-3 max-sm:[&_td]:p-0 max-sm:[&_th]:p-0 max-sm:[&_tbody_th]:col-span-full max-sm:[&_tbody_th]:break-words max-sm:[&_td[colspan]]:col-span-full max-sm:[&_td[data-label]]:before:block max-sm:[&_td[data-label]]:before:text-xs max-sm:[&_td[data-label]]:before:font-normal max-sm:[&_td[data-label]]:before:text-muted-foreground max-sm:[&_td[data-label]]:before:content-[attr(data-label)]";
-
-/** A table that runs to the edges of its panel. Fixed shares, so it doesn't shift as rows change. */
-export function PanelTable({ head, children, className }: { head: [string, string][]; children: ReactNode; className?: string }) {
+export function PanelTable({ head, children }: { head: string[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
-      <table className={cn("w-full min-w-[520px] border-collapse tabular-nums [&_td]:h-11 [&_td]:px-4 [&_td]:py-1.5 [&_td_[role=switch]]:align-middle [&_th]:px-4 [&_th]:py-1.5 [&_th]:text-left [&_tbody_tr]:border-t", stacked, className)}>
-        <thead>
-          <tr>{head.map(([name, width]) => <th key={name} scope="col" style={{ width }} className="h-8 bg-muted/60 text-xs font-medium text-muted-foreground">{name}</th>)}</tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
+    <Table>
+      <TableHeader><TableRow>{head.map((name) => <TableHead key={name}>{name}</TableHead>)}</TableRow></TableHeader>
+      <TableBody>{children}</TableBody>
+    </Table>
   );
 }
