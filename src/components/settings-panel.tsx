@@ -1,4 +1,4 @@
-// What the settings pages are built from: shadcn's Card, Field and Table, as they come.
+// What the settings pages are built from: shadcn's Card and Field, as they come.
 
 import { cloneElement, useId, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +7,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 /** A card of rows. */
 export function Panel({ children, ...rest }: { children: ReactNode; "data-tour"?: string }) {
@@ -84,14 +83,5 @@ export function ConnectorHead({ name, connected, status, children }: { name: str
       <FieldContent><FieldTitle>{name}</FieldTitle><FieldDescription role="status"><Badge variant={connected ? "secondary" : "outline"}>{status}</Badge></FieldDescription></FieldContent>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </Row>
-  );
-}
-
-export function PanelTable({ head, children }: { head: string[]; children: ReactNode }) {
-  return (
-    <Table>
-      <TableHeader><TableRow>{head.map((name) => <TableHead key={name}>{name}</TableHead>)}</TableRow></TableHeader>
-      <TableBody>{children}</TableBody>
-    </Table>
   );
 }

@@ -3,13 +3,13 @@ import { Link } from "react-router-dom";
 import { RiAddLine, RiDeleteBinLine, RiMoreLine, RiPencilLine } from "@remixicon/react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { TableCell, TableRow } from "@/components/ui/table";
 import { FieldDescription } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CategoryDialog, CategoryDot } from "@/components/category";
+import { DataList } from "@/components/data-list";
 import { Section } from "@/components/inbox/connect-tab";
-import { Panel, PanelTable, Row } from "@/components/settings-panel";
+import { Panel, Row } from "@/components/settings-panel";
 import { api, countLabel, MAIL_KEYS, useApiMutation, useInstance } from "@/lib/api";
 import { rulesFilling } from "@/lib/categories";
 import { pathFor } from "@/lib/scope";
@@ -32,27 +32,24 @@ export function CategoriesTab({ inbox, categories, rules }: { inbox: Inbox; cate
         {!categories.length
           ? <Row><FieldDescription>No categories yet.</FieldDescription></Row>
           : (
-            <PanelTable head={["Category", "Unread", "Filled by", ""]}>
-              {categories.map((c) => {
-                const by = rulesFilling(rules, c.id);
-                return (
-                  <TableRow key={c.id}>
-                    <TableCell><Button asChild variant="link"><Link to={pathFor("messages", c.id)}><CategoryDot color={c.color} />{c.name}</Link></Button></TableCell>
-                    <TableCell>{countLabel(c.unread)}</TableCell>
-                    <TableCell>{by.length ? by.map((r) => r.name + (r.enabled ? "" : " (off)")).join(", ") : "By hand"}</TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`More for ${c.name}`}><RiMoreLine /></Button></DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => setForm(c)}><RiPencilLine />Edit</DropdownMenuItem>
-                          <DropdownMenuItem variant="destructive" onSelect={() => setGone(c)}><RiDeleteBinLine />Delete</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </PanelTable>
+            <DataList head={["Category", "Unread", "Filled by", ""]} rows={categories.map((c) => {
+              const by = rulesFilling(rules, c.id);
+              return {
+                key: c.id,
+                title: <Button asChild variant="link"><Link to={pathFor("messages", c.id)}><CategoryDot color={c.color} />{c.name}</Link></Button>,
+                short: <><CategoryDot color={c.color} /><Link to={pathFor("messages", c.id)}>{c.name}</Link></>,
+                cells: [countLabel(c.unread), by.length ? by.map((r) => r.name + (r.enabled ? "" : " (off)")).join(", ") : "By hand"],
+                action: (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`More for ${c.name}`}><RiMoreLine /></Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setForm(c)}><RiPencilLine />Edit</DropdownMenuItem>
+                      <DropdownMenuItem variant="destructive" onSelect={() => setGone(c)}><RiDeleteBinLine />Delete</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ),
+              };
+            })} />
           )}
       </Panel>
       <p className="text-sm text-muted-foreground">Deleting a category only removes the label. Its posts stay in All Posts.</p>

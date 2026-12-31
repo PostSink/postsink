@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Progress } from "@/components/ui/progress";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DataList } from "@/components/data-list";
 import { FORMAT_LABEL } from "@/lib/message";
 import { SPAM_LABELS } from "@/lib/hints";
 import type { Analytics } from "@shared/types";
@@ -105,26 +105,16 @@ export function RelayHealth({ a }: { a: Analytics }) {
       <Heading title="Relay health" hint="Every send to a destination in this period" />
       <CardContent>
         {rows.length === 0 ? <p className="text-muted-foreground">Nothing was relayed in this period.</p> : (
-          <Table>
-            <TableHeader><TableRow><TableHead>Relay</TableHead><TableHead>Sent</TableHead><TableHead>Waiting</TableHead><TableHead>Failed</TableHead><TableHead>Delivered</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {rows.map((r) => {
-                const { kind, to } = relayText(r);
-                return <TableRow key={r.relay_id}><TableCell>{kind}{to && ` · ${to}`}</TableCell><TableCell>{n(r.sent)}</TableCell><TableCell>{n(r.waiting)}</TableCell><TableCell>{n(r.failed)}</TableCell><TableCell>{pct(r.sent, r.sent + r.failed + r.waiting)}</TableCell></TableRow>;
-              })}
-            </TableBody>
-          </Table>
+          <DataList head={["Relay", "Sent", "Waiting", "Failed", "Delivered"]} rows={rows.map((r) => {
+            const { kind, to } = relayText(r);
+            return { key: r.relay_id, title: `${kind}${to && ` · ${to}`}`, cells: [n(r.sent), n(r.waiting), n(r.failed), pct(r.sent, r.sent + r.failed + r.waiting)] };
+          })} />
         )}
         {a.relay_failures.length > 0 && (
-          <Table>
-            <TableHeader><TableRow><TableHead>Most common failures</TableHead><TableHead>Relay</TableHead><TableHead>Times</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {a.relay_failures.map((f) => {
-                const { kind, to } = relayText(f);
-                return <TableRow key={`${f.code}${f.relay_id}`}><TableCell><Badge variant="destructive">{f.code}</Badge></TableCell><TableCell>{kind}{to && ` · ${to}`}</TableCell><TableCell>{n(f.count)}</TableCell></TableRow>;
-              })}
-            </TableBody>
-          </Table>
+          <DataList head={["Most common failures", "Relay", "Times"]} rows={a.relay_failures.map((f) => {
+            const { kind, to } = relayText(f);
+            return { key: `${f.code}${f.relay_id}`, title: <Badge variant="destructive">{f.code}</Badge>, cells: [`${kind}${to && ` · ${to}`}`, n(f.count)] };
+          })} />
         )}
       </CardContent>
     </Card>

@@ -2,14 +2,14 @@ import { useState } from "react";
 import { RiAddLine, RiDeleteBinLine, RiMoreLine } from "@remixicon/react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { TableCell, TableRow } from "@/components/ui/table";
 import { FieldDescription } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { CategoryChip } from "@/components/category";
 import { AddSource, EditSource, Once } from "@/components/inbox/source-drawer";
-import { About, Panel, PanelTable, Row } from "@/components/settings-panel";
+import { About, Panel, Row } from "@/components/settings-panel";
 import { Endpoint, useAddress } from "@/components/source-guide";
+import { DataList } from "@/components/data-list";
 import { SourceIcon } from "@/components/source-icon";
 import { CodeBlock } from "@/components/copy-button";
 import { api, MAIL_KEYS, timeAgo, useApiMutation, useInstance } from "@/lib/api";
@@ -51,18 +51,21 @@ export function ConnectTab({ inbox, sources, categories, rules, keys }: { inbox:
           {!sources.length
             ? <Row><FieldDescription>No sources yet, so nothing can post.</FieldDescription></Row>
             : (
-              <PanelTable head={["Source", "Proves itself with", "Gets category", "Last post", "On", ""]}>
-                {sources.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell><Button variant="link" onClick={() => setOpen(s.id)}><SourceIcon type={s.type} />{s.name}</Button></TableCell>
-                    <TableCell title={proof(s)}>{proof(s)}{s.key_prefix && <> <code>{s.key_prefix}…</code></>}</TableCell>
-                    <TableCell><div className="flex flex-wrap gap-1">{categoriesOfSource(rules, s.id).flatMap((id) => categories.find((c) => c.id === id) ?? []).map((c) => <CategoryChip key={c.id} category={c} />)}{!categoriesOfSource(rules, s.id).length && "None"}</div></TableCell>
-                    <TableCell>{s.last_at ? timeAgo(s.last_at) : "Never"}</TableCell>
-                    <TableCell><Switch checked={s.enabled} disabled={toggle.isPending} aria-label={`${s.name} on or off`} onCheckedChange={(enabled) => toggle.mutate({ id: s.id, enabled }, { onError: (e) => toast.error(e.message) })} /></TableCell>
-                    <TableCell><Button variant="ghost" size="icon-sm" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => setOpen(s.id)}><RiMoreLine /></Button></TableCell>
-                  </TableRow>
-                ))}
-              </PanelTable>
+              <DataList head={["Source", "Proves itself with", "Gets category", "Last post", "On", ""]} rows={sources.map((s) => {
+                const gets = categoriesOfSource(rules, s.id);
+                return {
+                  key: s.id,
+                  title: <Button variant="link" onClick={() => setOpen(s.id)}><SourceIcon type={s.type} />{s.name}</Button>,
+                  short: <><SourceIcon type={s.type} />{s.name}</>,
+                  cells: [
+                    <span title={proof(s)}>{proof(s)}{s.key_prefix && <> <code>{s.key_prefix}…</code></>}</span>,
+                    <div className="flex flex-wrap gap-1">{gets.flatMap((id) => categories.find((c) => c.id === id) ?? []).map((c) => <CategoryChip key={c.id} category={c} />)}{!gets.length && "None"}</div>,
+                    s.last_at ? timeAgo(s.last_at) : "Never",
+                    <Switch checked={s.enabled} disabled={toggle.isPending} aria-label={`${s.name} on or off`} onCheckedChange={(enabled) => toggle.mutate({ id: s.id, enabled }, { onError: (e) => toast.error(e.message) })} />,
+                  ],
+                  action: <Button variant="ghost" size="icon-sm" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => setOpen(s.id)}><RiMoreLine /></Button>,
+                };
+              })} />
             )}
         </Panel>
       </div>

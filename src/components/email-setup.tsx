@@ -12,8 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { About, ConnectorHead, Labelled, Panel, PanelTable, Row } from "@/components/settings-panel";
+import { About, ConnectorHead, Labelled, Panel, Row } from "@/components/settings-panel";
 import { api, fmtTime, useApiMutation, useDestinations, useDomains, useSenderStats, type StatsTarget } from "@/lib/api";
+import { DataList } from "@/components/data-list";
 import { Drawer } from "@/components/inbox/drawer";
 import type { DestinationAddress, DnsRecordCheck, ForwardProvider, SendingDomain, TestFailure, TestState } from "@shared/types";
 import { settingsPath } from "@/lib/scope";
@@ -228,22 +229,18 @@ export function ProviderDomains({ provider }: { provider: ForwardProvider }) {
         {isLoading && <Row><Spinner /><FieldDescription>Getting your domains…</FieldDescription></Row>}
         {error && <FieldError>Couldn't load domains. {(error as Error).message}</FieldError>}
         {data && (
-          <PanelTable head={["Domain", "Status", "Stats", ""]}>
-            {domains.length === 0 && <TableRow><TableCell colSpan={4}>No domains yet. Add the domain you send from.</TableCell></TableRow>}
-            {domains.map((d) => (
-              <TableRow key={d.name}>
-                <TableCell>{d.name}{d.source === "listed" && !d.enabled && <FieldDescription>Not verified in Resend yet</FieldDescription>}</TableCell>
-                <TableCell><StatusCell test={d.test} name={d.name} onError={() => setErrored(d)} /></TableCell>
-                <TableCell><Button variant="outline" size="sm" onClick={() => setStats(d)}><RiBarChartLine /> Stats</Button></TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setTesting(d)}><RiSendPlaneLine /> Send test</Button>
-                    {d.source === "added" && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${d.name}`} onClick={() => setDel(d)}><RiCloseLine /></Button>}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </PanelTable>
+          <DataList head={["Domain", "Status", "Stats", ""]} empty="No domains yet. Add the domain you send from." rows={domains.map((d) => ({
+            key: d.name,
+            title: <div>{d.name}{d.source === "listed" && !d.enabled && <FieldDescription>Not verified in Resend yet</FieldDescription>}</div>,
+            cells: [
+              <StatusCell test={d.test} name={d.name} onError={() => setErrored(d)} />,
+              <Button variant="outline" size="sm" onClick={() => setStats(d)}><RiBarChartLine /> Stats</Button>,
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" size="sm" onClick={() => setTesting(d)}><RiSendPlaneLine /> Send test</Button>
+                {d.source === "added" && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${d.name}`} onClick={() => setDel(d)}><RiCloseLine /></Button>}
+              </div>,
+            ],
+          }))} />
         )}
       </Panel>
 
@@ -324,22 +321,18 @@ export function EmailDestinations() {
         {isLoading && <Row><Spinner /><FieldDescription>Getting your addresses…</FieldDescription></Row>}
         {error && <FieldError>Couldn't load addresses. {(error as Error).message}</FieldError>}
         {data && (
-          <PanelTable head={["Address", "Status", "Stats", ""]}>
-            {data.addresses.length === 0 && <TableRow><TableCell colSpan={4}>No addresses yet.</TableCell></TableRow>}
-            {data.addresses.map((a) => (
-              <TableRow key={a.id}>
-                <TableCell>{a.email}{providerNote(a) && <FieldDescription>{providerNote(a)}</FieldDescription>}</TableCell>
-                <TableCell><StatusCell test={a.test} name={a.email} onError={() => setErrored(a)} /></TableCell>
-                <TableCell><Button variant="outline" size="sm" onClick={() => setStats(a)}><RiBarChartLine /> Stats</Button></TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" disabled={!canTest} title={canTest ? undefined : "Add a domain under Email providers first"} onClick={() => setTesting(a)}><RiSendPlaneLine /> Send test</Button>
-                    <Button variant="ghost" size="icon-sm" aria-label={`Remove ${a.email}`} onClick={() => setDel(a)}><RiCloseLine /></Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </PanelTable>
+          <DataList head={["Address", "Status", "Stats", ""]} empty="No addresses yet." rows={data.addresses.map((a) => ({
+            key: a.id,
+            title: <div>{a.email}{providerNote(a) && <FieldDescription>{providerNote(a)}</FieldDescription>}</div>,
+            cells: [
+              <StatusCell test={a.test} name={a.email} onError={() => setErrored(a)} />,
+              <Button variant="outline" size="sm" onClick={() => setStats(a)}><RiBarChartLine /> Stats</Button>,
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" size="sm" disabled={!canTest} title={canTest ? undefined : "Add a domain under Email providers first"} onClick={() => setTesting(a)}><RiSendPlaneLine /> Send test</Button>
+                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${a.email}`} onClick={() => setDel(a)}><RiCloseLine /></Button>
+              </div>,
+            ],
+          }))} />
         )}
         {data && data.addresses.length > 0 && !canTest && <Row><FieldDescription>Add a domain under <Link to="/settings?tab=providers">Email providers</Link> to send a test.</FieldDescription></Row>}
       </Panel>

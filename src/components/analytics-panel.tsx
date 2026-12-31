@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { BusiestTimes, Formats, RankCard, RelayHealth, authRows, blockRows } from "@/components/insights-cards";
 import { countLabel, useAnalytics, useInboxes } from "@/lib/api";
+import { DataList } from "@/components/data-list";
 import { CategoryDot } from "@/components/category";
 import { SourceIcon } from "@/components/source-icon";
 import { pathFor } from "@/lib/scope";
@@ -126,15 +127,12 @@ function BySource({ rows }: { rows: Analytics["by_source"] }) {
       <CardHeader><CardTitle>By source</CardTitle><CardDescription>What each one sent, and how much of it was blocked.</CardDescription></CardHeader>
       <CardContent>
         {!rows.length ? <p className="text-muted-foreground">No posts from a source in this period.</p> : (
-          <Table>
-            <TableHeader><TableRow><TableHead>Source</TableHead><TableHead>Accepted</TableHead><TableHead>Blocked</TableHead></TableRow></TableHeader>
-            <TableBody>{rows.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell><Button asChild variant="link" size="sm"><Link to={`/mail?source=${r.id}`}><SourceIcon type={r.type} />{r.name}</Link></Button></TableCell>
-                <TableCell>{r.received.toLocaleString()}</TableCell><TableCell>{r.blocked.toLocaleString()}</TableCell>
-              </TableRow>
-            ))}</TableBody>
-          </Table>
+          <DataList head={["Source", "Accepted", "Blocked"]} rows={rows.map((r) => ({
+            key: r.id,
+            title: <Button asChild variant="link" size="sm"><Link to={`/mail?source=${r.id}`}><SourceIcon type={r.type} />{r.name}</Link></Button>,
+            short: <><SourceIcon type={r.type} className="size-4 shrink-0" /><Link to={`/mail?source=${r.id}`}>{r.name}</Link></>,
+            cells: [r.received.toLocaleString(), r.blocked.toLocaleString()],
+          }))} />
         )}
       </CardContent>
     </Card>
