@@ -88,10 +88,10 @@ export async function checkForwarding(c: Context<{ Bindings: Env }>, input: Inbo
   }
 }
 
-export async function createKey(env: Env, inboxId: string, name: string, scope: KeyScope = "send"): Promise<string> {
+export async function createKey(env: Env, inboxId: string, name: string, scope: KeyScope = "send", sourceId: string | null = null): Promise<string> {
   const key = `cmfr_${randomToken(32)}`;
-  await env.DB.prepare("INSERT INTO api_keys (id, mapping_id, name, scope, prefix, key_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(uuid(), inboxId, name.slice(0, 60), scope, key.slice(0, 11), await sha256Hex(key), Date.now())
+  await env.DB.prepare("INSERT INTO api_keys (id, mapping_id, name, scope, prefix, key_hash, created_at, source_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(uuid(), inboxId, name.slice(0, 60), scope, key.slice(0, 11), await sha256Hex(key), Date.now(), sourceId)
     .run();
   return key;
 }

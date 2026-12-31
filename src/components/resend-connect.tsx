@@ -95,8 +95,8 @@ export function ResendConnect({ returnTo }: { returnTo: string | null }) {
 
         {showConnected ? (
           <>
-            {instance?.instance.resend.url && <Row><About title="API address">Calls go to this address instead of Resend.</About><code className="font-mono text-[12.5px] break-all">{instance.instance.resend.url}</code></Row>}
-            {fromEnv && <Row className="bg-muted/60 text-muted-foreground"><p>This key comes from the <code className="font-mono text-[13px]">RESEND_API_KEY</code> Worker secret, so it can only be changed there.</p></Row>}
+            {instance?.instance.resend.url && <Row><About title="API address">Calls go to this address instead of Resend.</About><code className="font-mono text-xs break-all">{instance.instance.resend.url}</code></Row>}
+            {fromEnv && <Row className="bg-muted/60 text-muted-foreground"><p>This key comes from the <code className="font-mono text-xs">RESEND_API_KEY</code> Worker secret, so it can only be changed there.</p></Row>}
           </>
         ) : (
           <>

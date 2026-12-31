@@ -1,7 +1,9 @@
 // An inbox's rules, and how they are read. Every request is looked at the same way, whatever sent it:
 //   header.*  HTTP headers, by lowercase name
 //   body.*    the fields of a JSON or form body, nested ones by dots (body.repository.name); `body.*` itself is any field
-//   meta.*    content_type, size_bytes, country, links (how many web addresses the fields hold), ip, auth
+//   meta.*    content_type, size_bytes, country, links (how many web addresses the fields hold), ip, auth, visitor (a one-way mark of
+//             the sender's address, so "the same visitor" can be told without keeping it), source (which source let it in), category
+//             (the categories it was filed under, so only a relay rule can ask)
 //   raw       the body as text
 // A field a message doesn't have matches nothing but "does not exist" and "is missing or empty", so a rule written for a
 // form never catches a webhook. Rules only look: nothing in a message is ever changed.
@@ -30,12 +32,15 @@ export type RuleAction =
   | { type: "reject"; message: string }
   | { type: "spam" }
   | { type: "archive" }
+  /** Filed under these categories. Unlike spam and archive, every rule that matches applies. */
+  | { type: "label"; category_ids: string[] }
   | { type: "route_to"; target_ids: string[] }
   | { type: "suppress"; target_ids: string[]; all?: boolean };
 
 /**
- * How a rule's conditions combine. `everything` is a relay rule with no conditions: every message that reaches the relay stage
- * matches it. It is allowed in that stage only; anywhere else it would discard, turn away or file away all mail.
+ * How a rule's conditions combine. `everything` has no conditions: every message that reaches the rule (from the sources it is
+ * limited to) matches. Only a relay rule and one that puts messages in a category may say so; any other would discard, turn away or
+ * file away all mail.
  */
 export type MatchType = "all" | "any" | "everything";
 
@@ -48,12 +53,14 @@ export interface Rule {
   match_type: MatchType;
   conditions: Condition[];
   action: RuleAction;
+  /** The sources it applies to; none means all of them. */
+  source_ids: string[];
   hit_count: number;
   created_at: number;
 }
 
 export const MAX_CONDITIONS = 10;
-export const MAX_RULES_PER_STAGE = 20;
+export const MAX_RULES_PER_STAGE = 50;
 export const MAX_VALUE = 200;
 /** A list value, one per line, meaning any of them. */
 export const MAX_LINES = 500;
@@ -61,6 +68,10 @@ export const MAX_LIST = 60_000;
 export const MAX_PATH = 200;
 export const MAX_MESSAGE = 200;
 export const ANY_FIELD = "body.*";
+/** Holds category ids, any number of them. */
+export const CATEGORY_FIELD = "meta.category";
+/** Holds one source id. */
+export const SOURCE_FIELD = "meta.source";
 
 export const valued = (op: RuleOp): boolean => op !== "exists" && op !== "not_exists" && op !== "blank" && op !== "not_email";
 export const numeric = (op: RuleOp): boolean => op === "gt" || op === "lt" || op === "longer_than";
@@ -92,7 +103,9 @@ export interface Envelope {
   body: Record<string, unknown>;
   /** The message's own fields as text, which is what `body.*` reads. PostSink's control fields aren't among them. */
   fields: string[];
-  meta: { content_type: string; size_bytes: number; country: string | null; links: number; ip: string | null; auth: string | null };
+  meta: { content_type: string; size_bytes: number; country: string | null; links: number; ip: string | null; auth: string | null; visitor?: string | null; source?: string | null };
+  /** The categories it is in, by id. */
+  categories?: string[];
   raw: string;
 }
 
@@ -140,9 +153,10 @@ export function readField(env: Envelope, field: string): string | undefined {
     const name = rest.toLowerCase();
     return Object.prototype.hasOwnProperty.call(env.header, name) ? env.header[name] : undefined;
   }
+  if (path === CATEGORY_FIELD) return env.categories?.length ? env.categories.join(", ") : undefined;
   if (prefix === "meta") {
     const value = Object.prototype.hasOwnProperty.call(env.meta, rest) ? env.meta[rest as keyof Envelope["meta"]] : null;
-    return value === null ? undefined : String(value);
+    return value === null || value === undefined ? undefined : String(value);
   }
   if (prefix !== "body") return undefined;
   const at = dig(env.body, rest);
@@ -157,12 +171,13 @@ function number(v: string): number | null {
 /** Text is compared ignoring capitals and the space around it. */
 export function holds(c: Condition, env: Envelope): boolean {
   const field = c.field.trim();
-  const one = field === ANY_FIELD ? undefined : readField(env, field);
-  const found = field === ANY_FIELD ? env.fields : one === undefined ? [] : [one];
+  const one = field === ANY_FIELD || field === CATEGORY_FIELD ? undefined : readField(env, field);
+  const found = field === ANY_FIELD ? env.fields : field === CATEGORY_FIELD ? (env.categories ?? []) : one === undefined ? [] : [one];
   if (c.op === "exists") return found.length > 0;
   if (c.op === "not_exists") return found.length === 0;
   if (c.op === "blank") return found.every((v) => !v.trim());
-  if (!found.length) return false;
+  // In no category is a plain answer to "isn't in this one", unlike a field that isn't there.
+  if (!found.length) return field === CATEGORY_FIELD && NEGATED.has(c.op);
   const lines = c.value.split("\n").map((x) => x.trim().toLowerCase()).filter(Boolean);
   const wanted = lines.length ? lines : [""];
   const limit = number(c.value);
@@ -187,6 +202,9 @@ export function holds(c: Condition, env: Envelope): boolean {
   };
   return NEGATED.has(c.op) ? found.every(test) : found.some(test);
 }
+
+/** Whether a rule is for messages from this source. */
+export const appliesTo = (rule: Pick<Rule, "source_ids">, sourceId: string | null | undefined): boolean => !rule.source_ids.length || (!!sourceId && rule.source_ids.includes(sourceId));
 
 /** A rule with no conditions matches nothing, unless it says so: it would otherwise catch every message by accident. */
 export function matches(rule: Pick<Rule, "match_type" | "conditions">, env: Envelope): boolean {

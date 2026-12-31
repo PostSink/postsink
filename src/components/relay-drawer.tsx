@@ -28,7 +28,7 @@ export function RelayDrawer({ open, onClose, m, inbox, destinations, log }: { op
   const [busy, setBusy] = useState<string | null>(null);
   // What a relay answered the last time it was sent to from here, kept under it (a plan that leaves a relay out says so here too).
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const send = useApiMutation((target_id: string) => api<{ results: SendResult[] }>(`/messages/${m.id}/replay`, { method: "POST", body: { target_id } }), [...MAIL_KEYS, ["inbox", m.inbox_id]]);
+  const send = useApiMutation((target_id: string) => api<{ results: SendResult[] }>(`/messages/${m.id}/replay`, { method: "POST", body: { target_id } }), MAIL_KEYS);
   const inTrash = m.trashed;
 
   const one = async (r: RelayRow): Promise<boolean> => {
@@ -63,13 +63,13 @@ export function RelayDrawer({ open, onClose, m, inbox, destinations, log }: { op
       <div className="-mt-2 space-y-4">
         <p className="truncate font-mono text-xs text-muted-foreground">{m.inbox_name} · {m.id}</p>
         {rows.length === 0 ? (
-          <p className="rounded-[14px] border bg-card px-4 py-6 text-center text-sm text-muted-foreground">This category has no relays. Add one in the category's Relays tab.</p>
+          <p className="rounded-lg border bg-card px-4 py-6 text-center text-sm text-muted-foreground">There are no relays. Add one under Inbox settings, Relays.</p>
         ) : (
           <>
             {chips && <p className="text-sm text-muted-foreground" aria-live="polite">{chips}</p>}
-            {inTrash && <p className="rounded-xl border bg-muted/50 px-3.5 py-2.5 text-sm text-muted-foreground">This message is in Trash. Restore it to send it again.</p>}
+            {inTrash && <p className="rounded-xl border bg-muted/50 px-3.5 py-2.5 text-sm text-muted-foreground">This post is in Trash. Restore it to send it again.</p>}
             <div>
-              <Button className="h-11 w-full" disabled={inTrash || working || todo === 0} onClick={() => void sendAll()}>
+              <Button className="w-full max-md:h-11" disabled={inTrash || working || todo === 0} onClick={() => void sendAll()}>
                 {working ? <Loader2 className="animate-spin" /> : <Send />} Send to all {todo} {todo === 1 ? "relay" : "relays"}
               </Button>
               <p className="mt-1.5 text-xs text-muted-foreground">Sends to every active relay now, even where a rule didn't match.</p>
@@ -80,19 +80,19 @@ export function RelayDrawer({ open, onClose, m, inbox, destinations, log }: { op
                 const Icon = KIND_ICON[r.kind] ?? BellRing;
                 const label = r.state === "failed" ? "Retry now" : r.state === "sent" ? "Send again" : "Send now";
                 return (
-                  <li key={r.key} className="rounded-[14px] border bg-card p-3.5 shadow-card">
+                  <li key={r.key} className="rounded-lg border bg-card p-3">
                     <div className="flex items-start gap-3">
-                      <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-[10px] bg-muted text-muted-foreground"><Icon className="size-4.5" /></span>
+                      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><Icon className="size-3.5" /></span>
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold [overflow-wrap:anywhere]">{r.name}</p>
+                        <p className="font-medium [overflow-wrap:anywhere]">{r.name}</p>
                         {r.to && <p className="truncate text-xs text-muted-foreground" title={r.to}>{r.to}</p>}
                       </div>
-                      <span className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-medium", s.chip)}><s.Icon className={cn("size-3", r.state === "pending" && "animate-spin")} />{s.label}</span>
+                      <span className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-1.5 text-xs font-medium", s.chip)}><s.Icon className={cn("size-3", r.state === "pending" && "animate-spin")} />{s.label}</span>
                     </div>
-                    <p className={cn("mt-2 text-[13px] [overflow-wrap:anywhere]", r.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{r.line}</p>
-                    {problems[r.key] && <p role="alert" className="mt-1 text-[13px] text-destructive [overflow-wrap:anywhere]">{problems[r.key]}</p>}
+                    <p className={cn("mt-2 text-xs [overflow-wrap:anywhere]", r.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{r.line}</p>
+                    {problems[r.key] && <p role="alert" className="mt-1 text-xs text-destructive [overflow-wrap:anywhere]">{problems[r.key]}</p>}
                     {r.tries.length > 0 && (
-                      <details className="mt-2 text-[13px]">
+                      <details className="mt-2 text-xs">
                         <summary className="cursor-pointer text-muted-foreground select-none">{r.tries.length} {r.tries.length === 1 ? "attempt" : "attempts"}</summary>
                         <ul className="mt-1.5 space-y-1.5 border-l pl-3">
                           {r.tries.map((l) => (
@@ -105,9 +105,9 @@ export function RelayDrawer({ open, onClose, m, inbox, destinations, log }: { op
                         </ul>
                       </details>
                     )}
-                    {r.refused && <p className="mt-2 text-[13px] text-muted-foreground">{r.refused} It is still retried automatically.</p>}
+                    {r.refused && <p className="mt-2 text-xs text-muted-foreground">{r.refused} It is still retried automatically.</p>}
                     {r.id && !r.refused && (
-                      <Button variant="outline" className="mt-3 h-11 w-full" disabled={!r.canSend || inTrash || working} onClick={() => void sendOne(r)}>
+                      <Button variant="outline" className="mt-2.5 w-full max-md:h-11" disabled={!r.canSend || inTrash || working} onClick={() => void sendOne(r)}>
                         {busy === r.key ? <Loader2 className="animate-spin" /> : r.state === "paused" ? <PauseCircle /> : <RotateCw />}
                         {r.state === "paused" ? "Paused" : label}
                       </Button>

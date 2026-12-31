@@ -13,7 +13,7 @@ import type { Extension } from "../worker/extension";
 const DIR = join(__dirname, "../worker/routes/admin");
 
 /** Tables that hold an account's things. */
-const TABLES = /\b(?:FROM|JOIN|UPDATE|INTO)\s+(?:mappings|messages|api_keys|destinations|inbox_rules|relay_jobs)\b/i;
+const TABLES = /\b(?:FROM|JOIN|UPDATE|INTO)\s+(?:mappings|messages|api_keys|destinations|inbox_rules|relay_jobs|sources|categories|message_categories)\b/i;
 
 /** Paths whose `:id` the dashboard checks belongs to the signed-in account before the route runs (admin.ts). */
 const CHECKED = /^\/(?:inboxes|messages)\/:id(?:\/|$)/;
@@ -36,7 +36,14 @@ const FILTERS_ITSELF: Record<string, string> = {
   "function targetIds": "called only from /inboxes/:id routes, for the inbox they checked",
   "function createKey": "called for an inbox the caller just made or checked",
   "function ownMessageIds": "ownedMessages",
-  "function freshShort": "asks only whether any inbox has a new random id yet (SELECT 1), so it must look past the account; returns nothing of anyone's",
+  "GET /inbox": "ensureOne and getOne find the inbox with ownedBy; everything else is asked for by that inbox's id",
+  "POST /messages/bulk/categories": "getOne, and recategorize holds both the messages and the categories to the account's own",
+  "POST /messages/bulk/similar": "acts only on the ids ownMessageIds returns, in the inbox getOne finds",
+  "function theOne": "called only from /inboxes/:id routes",
+  "function categoryRefused": "called only from /inboxes/:id routes, for the inbox they checked",
+  "function emailFirstWebsite": "called for the inbox the route just checked, and writes with ownedBy",
+  "function theSource": "called only from /inboxes/:id routes; lists the sources of the inbox theOne checked",
+  "function known": "called only from /inboxes/:id routes, for the inbox they checked",
 };
 
 interface Piece { name: string; code: string }

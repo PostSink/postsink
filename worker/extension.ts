@@ -55,7 +55,7 @@ export interface EmailRelay {
 
 /** Something an account's owner may want to hear about at once. */
 export type Happened = { inbox: { id: string; name: string }; messageId: string; subject: string } & (
-  | { kind: "message"; fields: [string, string][] }
+  | { kind: "message"; fields: [string, string][]; /** The categories it was filed under, by id. */ categories?: string[] }
   /** A relay has failed and nothing will try it again by itself. */
   | { kind: "relay_failed"; relay: string }
 );

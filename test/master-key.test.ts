@@ -63,7 +63,7 @@ describe("the secret box", () => {
     const row = (await env.DB.prepare("SELECT signing_secret, turnstile_secret FROM mappings WHERE id = 'i1'").first<{ signing_secret: string; turnstile_secret: string }>())!;
     expect(row.signing_secret.startsWith("v3:") && row.turnstile_secret.startsWith("v3:")).toBe(true);
     expect(await unseal(env, row.signing_secret, "signing:i1")).toBe("whsec_x");
-    expect(await openTurnstile(env, "i1", row.turnstile_secret)).toBe("0x4AAAplainsecret");
+    expect(await openTurnstile(env, "turnstile:i1", row.turnstile_secret)).toBe("0x4AAAplainsecret");
     // Nothing left to do: a second run changes nothing.
     const before = await value(env, "cf_api_token");
     await resealStored(env);
@@ -96,7 +96,7 @@ describe("the secret box", () => {
     await resealStored(env);
     const stored = (await env.DB.prepare("SELECT turnstile_secret AS t FROM mappings").first<{ t: string }>())!.t;
     expect(stored.startsWith("v2:")).toBe(true);
-    expect(await openTurnstile(env, "i1", stored)).toBe("0x4AAAplainsecret");
+    expect(await openTurnstile(env, "turnstile:i1", stored)).toBe("0x4AAAplainsecret");
   });
 });
 

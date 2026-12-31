@@ -14,6 +14,7 @@ export const analytics = new Hono<{ Bindings: Env }>();
 analytics.get("/analytics", async (c) => {
   const range = c.req.query("range") ?? "7d";
   const inboxId = c.req.query("inbox") || null;
+  const category = c.req.query("category") || null;
   const spans: Record<string, number> = { "24h": 1, "7d": 7, "30d": 30, "90d": 90 };
   const days = spans[range] ?? 7;
   const granularity: "hour" | "day" = days === 1 ? "hour" : "day";
@@ -21,8 +22,8 @@ analytics.get("/analytics", async (c) => {
   const theirs = ownedMessages(c.env);
   const mine = ownedBy(c.env, "mp.user_id");
   // Held messages (past an account's allowance) aren't counted until they are released.
-  const mw = ` AND ${theirs.sql}${inboxId ? " AND mapping_id = ?" : ""} AND ${notHeld("messages")}`;
-  const mArgs = [...theirs.args, ...(inboxId ? [inboxId] : [])];
+  const mw = ` AND ${theirs.sql}${inboxId ? " AND mapping_id = ?" : ""}${category ? " AND messages.id IN (SELECT message_id FROM message_categories WHERE category_id = ?)" : ""} AND ${notHeld("messages")}`;
+  const mArgs = [...theirs.args, ...(inboxId ? [inboxId] : []), ...(category ? [category] : [])];
 
   const fmt = granularity === "hour" ? "%Y-%m-%dT%H:00" : "%Y-%m-%d";
   const before = since - days * DAY;
@@ -47,7 +48,7 @@ analytics.get("/analytics", async (c) => {
     c.env.DB.prepare(`SELECT MIN(duration_ms, 10000) AS d, COUNT(*) AS n FROM messages WHERE created_at >= ? AND created_at < ? AND duration_ms IS NOT NULL${mw} GROUP BY d`)
       .bind(from, to, ...mArgs).all<{ d: number; n: number }>();
   const now = Date.now() + 1;
-  const [seriesRows, byInbox, origins, countries, errors, cur, prev, curSends, prevSends, curSpeeds, prevSpeeds, health, failures, heat, formats, auths, agents, trash, inboxSends] = await Promise.all([
+  const [seriesRows, byInbox, origins, countries, errors, cur, prev, curSends, prevSends, curSpeeds, prevSpeeds, health, failures, heat, formats, auths, agents, trash, inboxSends, byCategory, bySource] = await Promise.all([
     c.env.DB.prepare(`SELECT strftime('${fmt}', created_at/1000, 'unixepoch') AS bucket, status, COUNT(*) AS n,
          SUM(${emailStateSql("messages")} = 'sent') AS forwarded, SUM(${emailStateSql("messages")} = 'failed') AS forward_failed
        FROM messages WHERE created_at >= ?${mw} GROUP BY bucket, status`)
@@ -98,6 +99,14 @@ analytics.get("/analytics", async (c) => {
       `SELECT messages.mapping_id AS id, SUM(j.state = 'sent') AS sent, COUNT(*) AS total FROM relay_jobs j JOIN messages ON messages.id = j.message_id
        WHERE messages.created_at >= ?${mw} GROUP BY messages.mapping_id`,
     ).bind(since, ...mArgs).all<{ id: string; sent: number | null; total: number }>(),
+    c.env.DB.prepare(
+      `SELECT c.id, c.name, c.color, COUNT(*) AS count FROM message_categories mc JOIN categories c ON c.id = mc.category_id JOIN messages ON messages.id = mc.message_id
+       WHERE mc.at >= ? AND messages.status = 'received'${mw} GROUP BY c.id ORDER BY count DESC LIMIT 20`,
+    ).bind(since, ...mArgs).all<Analytics["by_category"][number]>(),
+    c.env.DB.prepare(
+      `SELECT s.id, s.name, s.type, SUM(messages.status = 'received') AS received, SUM(messages.status <> 'received') AS blocked FROM messages JOIN sources s ON s.id = messages.source_id
+       WHERE messages.created_at >= ?${mw} GROUP BY s.id ORDER BY COUNT(*) DESC LIMIT 20`,
+    ).bind(since, ...mArgs).all<Analytics["by_source"][number]>(),
   ]);
   const sentBy = new Map(inboxSends.results.map((r) => [r.id, r]));
 
@@ -128,6 +137,8 @@ analytics.get("/analytics", async (c) => {
     totals,
     series: [...map.values()].sort((a, b) => a.bucket.localeCompare(b.bucket)),
     by_inbox: byInbox.results.map((r) => ({ ...r, received: r.received ?? 0, filtered: r.filtered ?? 0, honeypot: r.honeypot ?? 0, relay_sent: sentBy.get(r.inbox_id)?.sent ?? 0, relay_total: sentBy.get(r.inbox_id)?.total ?? 0 })),
+    by_category: byCategory.results,
+    by_source: bySource.results,
     top_origins: origins.results,
     top_countries: countries.results,
     errors: errors.results,

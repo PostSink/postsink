@@ -76,6 +76,9 @@ const snapshot = (raw: Raw, accountId: string) => JSON.stringify([
   raw.prepare("SELECT * FROM messages WHERE mapping_id IN (SELECT id FROM mappings WHERE user_id = ?)").all(accountId as never),
   raw.prepare("SELECT * FROM destinations WHERE mapping_id IN (SELECT id FROM mappings WHERE user_id = ?)").all(accountId as never),
   raw.prepare("SELECT * FROM inbox_rules WHERE inbox_id IN (SELECT id FROM mappings WHERE user_id = ?)").all(accountId as never),
+  raw.prepare("SELECT * FROM sources WHERE inbox_id IN (SELECT id FROM mappings WHERE user_id = ?)").all(accountId as never),
+  raw.prepare("SELECT * FROM categories WHERE inbox_id IN (SELECT id FROM mappings WHERE user_id = ?)").all(accountId as never),
+  raw.prepare("SELECT * FROM message_categories WHERE message_id IN (SELECT id FROM messages WHERE mapping_id IN (SELECT id FROM mappings WHERE user_id = ?))").all(accountId as never),
   raw.prepare("SELECT id, mapping_id, name, revoked_at FROM api_keys WHERE mapping_id IN (SELECT id FROM mappings WHERE user_id = ?)").all(accountId as never),
   raw.prepare("SELECT message_id, relay_id, state, attempts, manual FROM relay_jobs ORDER BY message_id, relay_id").all(),
   raw.prepare("SELECT key, value FROM settings WHERE key LIKE ?").all(`u:${accountId}:%` as never),
@@ -90,12 +93,16 @@ export async function twoAccounts<W extends World>(w: W, alice: Someone, bob: So
   const inbox = await inboxFor(alice, { name: "AliceMarkerInbox" });
   const hook = (await alice.api(`/inboxes/${inbox.id}/destinations`, "POST", { type: "webhook", name: "AliceMarkerHook", config: { url: "https://hooks.alice.example/in" } })).body.destination.id as string;
   const rule = (await alice.api(`/inboxes/${inbox.id}/rules`, "POST", { stage: "relay", name: "AliceMarkerRule", conditions: [{ field: "body.note", op: "exists" }], action: { type: "route_to", target_ids: [hook] } })).body.rule.id as string;
+  // Her one inbox, with a source, a category and a post in it.
+  const one = (await alice.api("/inbox")).body.inbox as { id: string; slug: string };
+  const made = (await alice.api(`/inboxes/${one.id}/sources`, "POST", { type: "key", name: "AliceMarkerSource", new_category: "AliceMarkerCategory" })).body as { source: { id: string }; category_id: string; api_key: string };
+  await w.send(one.slug, made.api_key, { note: "AliceMarkerPost" });
   w.net.failHooks(); // leaves a retry scheduled, which nobody else may cancel or trigger
   const message = ((await (await w.send(inbox.slug, inbox.key, { note: "AliceMarkerMessage" })).json()) as { id: string }).id;
   const keyId = (w.raw.prepare("SELECT id FROM api_keys WHERE mapping_id = ?").get(inbox.id as never) as { id: string }).id;
   const bobInbox = await inboxFor(bob, { name: "Bob" });
   await w.send(bobInbox.slug, bobInbox.key, { note: "bobs own" });
-  return { w, alice, bob, inbox, hook, rule, message, keyId, bobInbox };
+  return { w, alice, bob, inbox, one: one.id, source: made.source.id, category: made.category_id, hook, rule, message, keyId, bobInbox };
 }
 
 /**
@@ -103,23 +110,26 @@ export async function twoAccounts<W extends World>(w: W, alice: Someone, bob: So
  * `secrets` are further things of hers that must never appear.
  */
 export async function expectNoReach(two: Awaited<ReturnType<typeof twoAccounts<World>>>, secrets: string[] = []) {
-  const { w, alice, bob, inbox, hook, rule, message, keyId } = two;
+  const { w, alice, bob, inbox, one, source, category, hook, rule, message, keyId } = two;
   const before = snapshot(w.raw, alice.id);
   const routes = [...new Set(w.app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/api/admin/")).map((r) => `${r.method} ${r.path.slice("/api/admin".length)}`))];
   expect(routes.length).toBeGreaterThan(40);
   w.net.calls.length = 0;
 
   const body = {
-    id: inbox.id, ids: [message], action: "delete", inbox: inbox.id, target_id: hook, name: "x", enabled: false, scope: "read", read: true, archived: true, spam: true,
+    id: inbox.id, ids: [message], add: [category], remove: [category], type: "key", category_id: category, source_ids: [source], action: "delete", inbox: inbox.id, target_id: hook, name: "x", enabled: false, scope: "read", read: true, archived: true, spam: true,
     email: "bob@example.com", domain: "example.com", account_id: ACCOUNT, status: "paused", scheme: "github", token: "bob-token-bob-token-bob-token", key: "re_bob_0123456789012345678", default_retention_days: 3, password: "irrelevant-password",
   };
-  const query = `?inbox=${inbox.id}&search=AliceMarker&folder=all`;
+  const query = `?inbox=${inbox.id}&search=AliceMarker&folder=all&category=${category}`;
   const hers = ["AliceMarker", alice.id, ALICE_TOKEN, ALICE_RESEND, inbox.slug, "hooks.alice", ...secrets];
   // Routes that disconnect or sign out would end Bob's own session or state; they go last.
   const last = (r: string) => /logout|sign-out-everywhere|DELETE \/(resend|cloudflare)/.test(r);
   for (const route of [...routes.filter((r) => !last(r)), ...routes.filter(last)]) {
     const [method, pattern] = route.split(" ");
     const path = pattern.replace(/:(\w+)/g, (_, param: string) => {
+      if (param === "id" && /:(sourceId|categoryId)/.test(pattern)) return one;
+      if (param === "sourceId") return source;
+      if (param === "categoryId") return category;
       if (param === "id") return pattern.startsWith("/inboxes") ? inbox.id : pattern.startsWith("/messages") ? message : "some-id";
       if (param === "did") return hook;
       if (param === "keyId") return keyId;

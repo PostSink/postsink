@@ -86,7 +86,7 @@ export function composeSubmission(inbox: Inbox, fields: Fields, meta: MailMeta):
     )
     .join("");
   const footerBits = [
-    `Category: ${escapeHtml(inbox.name)}`,
+    `Source: ${escapeHtml(inbox.name)}`,
     meta.origin ? `From: ${escapeHtml(meta.origin)}` : null,
     meta.country ? `Country: ${escapeHtml(meta.country)}` : null,
     `Received: ${escapeHtml(when)}`,

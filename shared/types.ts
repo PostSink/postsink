@@ -1,5 +1,7 @@
 // Types shared between the Worker and the dashboard SPA.
 
+import type { SourceType } from "./sources";
+
 export type InboxMode = "server" | "browser";
 export type InboxStatus = "active" | "paused";
 /** `received`: accepted and stored. `filtered` / `honeypot`: rejected as spam; kept in the Spam folder for review. */
@@ -70,6 +72,8 @@ export const fullInboxUrl = (postBase: string, inbox: { slug: string }): string 
 /** One inbox: a place where a form, a backend or a webhook delivers messages. Optionally forwards a copy by email. */
 export interface Inbox {
   id: string;
+  /** The account's one inbox, with sources and categories. Others are from before there was one. */
+  one: boolean;
   /** The random id in the full address `/v1/in/<slug>` (and `/v1/send/<slug>`). */
   slug: string;
   /** The id in the short address, `/inbox/<short>`. Both addresses work alike. Null only before the database has been updated. */
@@ -201,6 +205,8 @@ export interface ApiKey {
   inbox_id: string;
   name: string;
   scope: KeyScope;
+  /** The source it belongs to; none for a read key. */
+  source_id: string | null;
   prefix: string;
   created_at: number;
   last_used_at: number | null;
@@ -213,6 +219,10 @@ export interface MessageRecord {
   inbox_name?: string;
   inbox_kind?: InboxKind;
   inbox_slug?: string;
+  /** Which source let it in, and the categories it is in. */
+  source_id: string | null;
+  source_type: SourceType | null;
+  categories: string[];
   status: MessageStatus;
   is_test: boolean;
   read: boolean;
@@ -310,6 +320,7 @@ export interface InstanceInfo {
   cloudflare: { configured: boolean };
   /** `url`: where the key is used, when it is a server other than Resend. */
   resend: { configured: boolean; unreadable: boolean; source: "env" | "dashboard" | null; url: string | null };
+  /** How many categories there are. What a plan calls an inbox, and `inboxes_limit` limits, is a category now. */
   inboxes: number;
 }
 
@@ -329,6 +340,8 @@ export interface Analytics {
   totals: { total: number; received: number; filtered: number; honeypot: number; forwarded: number; forward_failed: number };
   series: AnalyticsPoint[];
   by_inbox: { inbox_id: string; name: string; slug: string; received: number; filtered: number; honeypot: number; relay_sent: number; relay_total: number }[];
+  by_category: { id: string; name: string; color: string; count: number }[];
+  by_source: { id: string; name: string; type: SourceType; received: number; blocked: number }[];
   top_origins: { origin: string; count: number }[];
   top_countries: { country: string; count: number }[];
   errors: { code: string; count: number }[];

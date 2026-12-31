@@ -36,10 +36,13 @@ const messagesOf = (a: string) => `SELECT id FROM messages WHERE mapping_id IN (
 /** Everything core keeps for an account, parents before children (foreign keys are enforced). */
 export const ACCOUNT_TABLES: Part[] = [
   { table: "mappings", key: ["id"], rows: (r, a) => `${r}.user_id = ${a}` },
+  { table: "sources", key: ["id"], rows: (r, a) => `${r}.inbox_id IN (${inboxesOf(a)})` },
+  { table: "categories", key: ["id"], rows: (r, a) => `${r}.inbox_id IN (${inboxesOf(a)})` },
   { table: "api_keys", key: ["id"], rows: (r, a) => `${r}.mapping_id IN (${inboxesOf(a)})` },
   { table: "destinations", key: ["id"], rows: (r, a) => `${r}.mapping_id IN (${inboxesOf(a)})` },
   { table: "inbox_rules", key: ["id"], rows: (r, a) => `${r}.inbox_id IN (${inboxesOf(a)})` },
   { table: "messages", key: ["id"], rows: (r, a) => `${r}.mapping_id IN (${inboxesOf(a)})` },
+  { table: "message_categories", key: ["message_id", "category_id"], rows: (r, a) => `${r}.message_id IN (${messagesOf(a)})` },
   { table: "relay_jobs", key: ["message_id", "relay_id"], rows: (r, a) => `${r}.message_id IN (${messagesOf(a)})` },
   { table: "delivery_logs", key: ["id"], rows: (r, a) => `${r}.message_id IN (${messagesOf(a)})` },
   { table: "settings", key: ["key"], rows: (r, a) => `substr(${r}.key, 1, length('u:' || ${a} || ':')) = 'u:' || ${a} || ':'` },

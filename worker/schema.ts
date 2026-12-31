@@ -45,6 +45,7 @@ export const MIGRATIONS: { version: number; run: (db: D1Database, env?: Env) => 
   { version: 22, run: addBrowserPush },
   { version: 23, run: addShardMap },
   { version: 24, run: addShortAddresses },
+  { version: 25, run: addSourcesAndCategories },
 ];
 
 const VERSION_KEY = "schema_version";
@@ -565,6 +566,56 @@ export async function addShortAddresses(db: D1Database, env?: Env): Promise<void
       .bind(JSON.stringify(page))
       .run();
   }
+}
+
+/**
+ * Version 25: one inbox for everything. `mappings.one` marks an account's inbox (at most one each); the inboxes made before stay as
+ * they are and keep taking posts at their own addresses. Who may post to it is a list of sources, a post is filed under any number
+ * of categories (labels), and a rule can be limited to some sources.
+ */
+export async function addSourcesAndCategories(db: D1Database): Promise<void> {
+  const add = async (table: string, column: string) => {
+    if (!(await columnsOf(db, table)).has(column.split(" ")[0])) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column}`).run();
+  };
+  await add("mappings", "one INTEGER NOT NULL DEFAULT 0");
+  await add("messages", "source_id TEXT");
+  await add("api_keys", "source_id TEXT");
+  await add("inbox_rules", "source_ids TEXT NOT NULL DEFAULT '[]'");
+  await db.batch([
+    db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_mappings_one ON mappings(user_id) WHERE one = 1"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS sources (
+      id                TEXT PRIMARY KEY,
+      inbox_id          TEXT NOT NULL REFERENCES mappings(id) ON DELETE CASCADE,
+      type              TEXT NOT NULL,               -- shared/sources.ts: 'website', a signing scheme, 'key' or 'url'
+      name              TEXT NOT NULL,
+      enabled           INTEGER NOT NULL DEFAULT 1,
+      allowed_origins   TEXT NOT NULL DEFAULT '[]',
+      turnstile_secret  TEXT NOT NULL DEFAULT '',    -- sealed
+      signing_secret    TEXT NOT NULL DEFAULT '',    -- sealed
+      rate_limit_max    INTEGER NOT NULL,
+      rate_limit_window INTEGER NOT NULL,
+      daily_limit       INTEGER NOT NULL DEFAULT 0,
+      last_at           INTEGER,
+      created_at        INTEGER NOT NULL
+    )`),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_sources_inbox ON sources(inbox_id, created_at)"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS categories (
+      id         TEXT PRIMARY KEY,
+      inbox_id   TEXT NOT NULL REFERENCES mappings(id) ON DELETE CASCADE,
+      name       TEXT NOT NULL,
+      color      TEXT NOT NULL,
+      position   INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    )`),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_categories_inbox ON categories(inbox_id, position)"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS message_categories (
+      message_id  TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+      at          INTEGER NOT NULL,                  -- the message's own created_at, so a category is listed newest first
+      PRIMARY KEY (message_id, category_id)
+    )`),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_message_categories_list ON message_categories(category_id, at DESC)"),
+  ]);
 }
 
 export async function migrate(db: D1Database, migrations = MIGRATIONS, versionKey = VERSION_KEY, env?: Env): Promise<void> {

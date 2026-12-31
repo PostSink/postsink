@@ -150,7 +150,7 @@ describe("one account can't reach another's anything", () => {
     const { w, alice, bob, message } = await two();
     expect((await alice.api("/messages")).text).toContain("AliceMarkerMessage");
     expect((await alice.api(`/messages/${message}`)).status).toBe(200);
-    expect((await alice.api("/export")).body.total).toBe(1);
+    expect((await alice.api("/export")).body.total).toBe(2);
     const mine = await bob.api("/messages?folder=all");
     expect(mine.body.messages).toHaveLength(1);
     expect(mine.text).toContain("bobs own");
@@ -371,7 +371,7 @@ describe("the extension's limits are kept", () => {
     expect(over.status).toBe(429);
     expect(((await over.json()) as { error: { code: string } }).error.code).toBe("quota_exceeded");
     expect((await alice.api("/settings", "PUT", { default_retention_days: 30 })).status).toBe(400);
-    expect((await alice.api("/instance")).body.instance).toMatchObject({ auth_mode: "accounts", inboxes: 1, usage: { name: "test" }, default_retention_days: 7 });
+    expect((await alice.api("/instance")).body.instance).toMatchObject({ auth_mode: "accounts", inboxes: 0, usage: { name: "test" }, default_retention_days: 7 });
   });
 
   it("shows the plan's retention as the default until the account saves its own, as the extension's purge keeps it", async () => {
@@ -646,7 +646,7 @@ describe("an extension's own pieces", () => {
     await ensureSchema({ DB: d1, EXTENSION: extension } as unknown as Env);
     expect(raw.prepare("SELECT key, value FROM settings WHERE key LIKE '%schema_version' ORDER BY key").all()).toEqual([
       { key: "extension_schema_version", value: "1" },
-      { key: "schema_version", value: "24" },
+      { key: "schema_version", value: "25" },
     ]);
   });
 });

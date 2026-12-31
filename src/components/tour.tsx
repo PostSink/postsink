@@ -10,7 +10,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { api, useSession } from "@/lib/api";
-import { readPath } from "@/lib/scope";
 import { GUIDES, type TourStep } from "@/lib/tour-guides";
 import { cn } from "@/lib/utils";
 import { NO_TOUR, TOUR_GUIDES, parseTour, type TourGuide, type TourState } from "@shared/tour";
@@ -87,9 +86,10 @@ export function TourProvider({ children }: { children: ReactNode }) {
     if (!loaded || !state.on) return;
     const next = TOUR_GUIDES.find((g) => wanted.includes(g) && !state.done.includes(g));
     if (!next) return;
-    // A moment for the page to finish drawing (and sliding in) first.
-    const t = setTimeout(() => setRunning(next), 450);
-    return () => clearTimeout(t);
+    // A moment for the page to finish drawing (and sliding in) first, and never over something that is waiting for an answer.
+    const busy = () => !!document.querySelector('[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]');
+    const t = setInterval(() => { if (!busy()) setRunning(next); }, 450);
+    return () => clearInterval(t);
   }, [running, wanted, loaded, state.on, state.done]);
 
   const end = useCallback((guide: TourGuide, skipped: boolean) => {
@@ -148,11 +148,10 @@ function place(g: Geometry, card: { w: number; h: number }): { top: number; left
 }
 
 function TourLayer({ guide, onEnd }: { guide: TourGuide; onEnd: (skipped: boolean) => void }) {
-  const { pathname } = useLocation();
   const { openMobile, setOpenMobile } = useSidebar();
   // Steps that can't apply here are left out before the count is shown.
   const steps = useMemo<TourStep[]>(() => {
-    const c = { phone: narrow(), inbox: !!readPath(pathname).inbox };
+    const c = { phone: narrow() };
     return GUIDES[guide].filter((s) => !s.when || s.when(c));
   }, [guide]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -289,19 +288,19 @@ function TourLayer({ guide, onEnd }: { guide: TourGuide; onEnd: (skipped: boolea
         ? <div aria-hidden className="pointer-events-none absolute rounded-xl shadow-[0_0_0_9999px_rgb(0_0_0/0.5)] ring-2 ring-primary motion-safe:transition-[left,top,width,height] motion-safe:duration-300 motion-safe:ease-out dark:shadow-[0_0_0_9999px_rgb(0_0_0/0.62)]" style={spot} />
         : <div aria-hidden className="absolute inset-0 bg-black/50 dark:bg-black/60" />}
       <div ref={card} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`} tabIndex={-1} onKeyDown={onKeyDown}
-        className={cn("absolute w-[min(360px,calc(100%-24px))] rounded-2xl border bg-popover p-4 text-popover-foreground shadow-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        className={cn("absolute w-[min(320px,calc(100%-24px))] rounded-xl border bg-popover p-3.5 text-popover-foreground shadow-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
           where && "motion-safe:transition-[top,left] motion-safe:duration-300 motion-safe:ease-out")}
         style={where ? { top: where.top, left: where.left } : { top: 0, left: 0, visibility: "hidden" }}>
         <div key={shown.at} className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300">
           <p className="text-xs font-medium text-muted-foreground" aria-hidden>{shown.at + 1} of {steps.length}</p>
-          <h2 id={`${id}-title`} className="mt-1 text-base font-semibold text-balance">{step.title}</h2>
-          <p id={`${id}-body`} className="mt-1.5 text-sm text-pretty text-muted-foreground">{body}</p>
+          <h2 id={`${id}-title`} className="mt-0.5 font-semibold text-balance">{step.title}</h2>
+          <p id={`${id}-body`} className="mt-1 text-pretty text-muted-foreground">{body}</p>
         </div>
-        <div className="mt-4 flex items-center gap-2">
-          <Button variant="ghost" className="h-11 rounded-[10px] px-3 text-muted-foreground" onClick={() => finish(true)}>Skip</Button>
+        <div className="mt-3 flex items-center gap-2">
+          <Button variant="ghost" className="text-muted-foreground max-md:h-10" onClick={() => finish(true)}>Skip</Button>
           <div className="ml-auto flex gap-2">
-            {shown.at > 0 && <Button variant="outline" className="h-11 rounded-[10px] px-4" disabled={moving} onClick={() => go(shown.at - 1)}>Back</Button>}
-            <Button className="h-11 rounded-[10px] px-4 font-semibold" disabled={moving} onClick={() => go(shown.at + 1)}>{last ? "Done" : "Next"}</Button>
+            {shown.at > 0 && <Button variant="outline" className="max-md:h-10" disabled={moving} onClick={() => go(shown.at - 1)}>Back</Button>}
+            <Button className="max-md:h-10" disabled={moving} onClick={() => go(shown.at + 1)}>{last ? "Done" : "Next"}</Button>
           </div>
         </div>
       </div>

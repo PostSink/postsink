@@ -19,7 +19,7 @@ import { hmac, toHex } from "./crypto";
  */
 
 export const DESTINATION_TYPES: DestinationType[] = ["discord", "slack", "telegram", "ntfy", "webhook"];
-export const MAX_DESTINATIONS_PER_INBOX = 5;
+export const MAX_DESTINATIONS_PER_INBOX = 20;
 const SEND_TIMEOUT_MS = 5000;
 /** A message that has already passed through this many forwards is going round in circles. */
 export const MAX_HOPS = 3;

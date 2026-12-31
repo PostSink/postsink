@@ -7,8 +7,8 @@ import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { InboxDot } from "@/components/inbox-dot";
-import { useInboxes } from "@/lib/api";
+import { CategoryDot } from "@/components/category";
+import { useBox } from "@/lib/api";
 import { INSTALL_STEPS, useInstallWay } from "@/lib/install";
 import { currentSubscription, prefetchKey, pushSupport, savedChoices, sendTest, turnOff, turnOn, updateChoices, type PushChoices } from "@/lib/push";
 import { cn } from "@/lib/utils";
@@ -21,12 +21,12 @@ const THEMES = [["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "Sys
 export function ThemeSwitch({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme();
   return (
-    <div role="radiogroup" aria-label="Theme" className={cn("grid h-11 grid-cols-3 gap-0.5 rounded-xl bg-muted p-[3px]", className)}>
+    <div role="radiogroup" aria-label="Theme" className={cn("grid h-8 grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5 max-md:h-11", className)}>
       {THEMES.map(([value, name, Icon]) => {
         const on = (theme ?? "system") === value;
         return (
           <button key={value} type="button" role="radio" aria-checked={on} onClick={() => setTheme(value)}
-            className={cn("flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50", on && "bg-card text-foreground shadow-sm")}>
+            className={cn("flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50", on && "bg-card text-foreground shadow-sm")}>
             <Icon className="size-4 shrink-0" />
             <span className="truncate">{name}</span>
           </button>
@@ -84,27 +84,26 @@ export function notificationState(n: Notifications): string {
   return n.on === null ? "" : n.on ? "On" : "Off";
 }
 
-const card = "overflow-hidden rounded-[14px] border bg-card divide-y";
-const row = "flex min-h-14 items-center gap-3 px-4 py-2";
+const card = "overflow-hidden rounded-[10px] border bg-card divide-y";
+const row = "flex min-h-12 items-center gap-3 px-4 py-2";
 
 /** Everything about notifications in this browser, for the Notifications page. */
 export function NotificationsPanel() {
   const n = useNotifications();
-  const { data } = useInboxes();
-  const inboxes = data?.inboxes ?? [];
+  const categories = useBox().data?.categories ?? [];
   const line = (key: "new_messages" | "relay_failures" | "previews", title: string, text: string) => (
     <label key={key} className={cn(row, "cursor-pointer")}>
-      <span className="min-w-0 flex-1"><span className="block font-medium">{title}</span><span className="block text-sm text-muted-foreground">{text}</span></span>
+      <span className="min-w-0 flex-1"><span className="block font-medium">{title}</span><span className="block text-xs text-muted-foreground">{text}</span></span>
       <Switch checked={n.choices[key]} disabled={n.busy} onCheckedChange={(v) => n.choose({ ...n.choices, [key]: v })} aria-label={title} />
     </label>
   );
   return (
     <div className="space-y-5">
       <div className={card}>
-        <div className={cn(row, "min-h-[72px]")}>
+        <div className={cn(row, "min-h-14")}>
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold">Notifications on this device</span>
-            <span className="block text-sm text-muted-foreground">{n.why ?? "New messages arrive here even when PostSink is closed."}</span>
+            <span className="block font-medium">Notifications on this device</span>
+            <span className="block text-xs text-muted-foreground">{n.why ?? "New posts show up here even when PostSink is closed."}</span>
           </span>
           {!n.why && (n.on === null
             ? <Loader2 className="mx-1.5 size-4 shrink-0 animate-spin text-muted-foreground" />
@@ -116,20 +115,21 @@ export function NotificationsPanel() {
           <section>
             <h2 className="mb-2 px-1 text-xs font-semibold text-muted-foreground">Tell me about</h2>
             <div className={card}>
-              {line("new_messages", "New messages", "When a message arrives.")}
+              {line("new_messages", "New posts", "When a post arrives.")}
               {line("relay_failures", "Relay failures", "When a relay has failed for good.")}
-              {line("previews", "Show sender and subject", "Off: it only says there's a new message.")}
+              {line("previews", "Show sender and subject", "Off: it only says there's a new post.")}
             </div>
           </section>
-          {inboxes.length > 1 && (
+          {categories.length > 0 && (
             <section>
-              <h2 className="mb-2 px-1 text-xs font-semibold text-muted-foreground">From these categories</h2>
+              <h2 className="mb-2 px-1 text-xs font-semibold text-muted-foreground">In these categories</h2>
+              <p className="mb-2 px-1 text-xs text-muted-foreground">A post is quiet when every category it is in is off.</p>
               <div className={card}>
-                {inboxes.map((i) => {
+                {categories.map((i) => {
                   const heard = !n.choices.muted.includes(i.id);
                   return (
                     <label key={i.id} className={cn(row, "cursor-pointer")}>
-                      <InboxDot id={i.id} paused={i.status === "paused"} />
+                      <CategoryDot color={i.color} />
                       <span className="min-w-0 flex-1 truncate font-medium">{i.name}</span>
                       <Switch checked={heard} disabled={n.busy} aria-label={`Notifications from ${i.name}`}
                         onCheckedChange={(v) => n.choose({ ...n.choices, muted: v ? n.choices.muted.filter((id) => id !== i.id) : [...n.choices.muted, i.id] })} />
@@ -139,7 +139,7 @@ export function NotificationsPanel() {
               </div>
             </section>
           )}
-          <Button variant="outline" className="h-11 w-full rounded-[10px] md:w-auto" disabled={n.busy} onClick={() => void n.test()}>Send a test notification</Button>
+          <Button variant="outline" className="w-full max-md:h-10 md:w-auto" disabled={n.busy} onClick={() => void n.test()}>Send a test notification</Button>
         </>
       )}
       <InstallHint />

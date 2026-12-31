@@ -3,10 +3,13 @@
 import { Hono } from "hono";
 import type { Env } from "../../env";
 import { ValidationError, getInboxById, ownedBy, ownedMessages, type InternalInbox } from "../../inboxes";
-import { createRule, listRules, ofStage, parseRuleInput, testRule, trapFieldOf, trapRuleId } from "../../rules";
+import { createRule, listRules, ofStage, parseRuleInput, storedMessages, testRule, trapFieldOf, trapRuleId, type Known } from "../../rules";
 import { MAX_CONDITIONS, MAX_RULES_PER_STAGE, RULE_STAGES, conditionProblem, type Condition } from "../../../shared/rules";
 import { destinationRows } from "../../relays";
 import { emailTargets } from "../../../shared/targets";
+import { categoryIds, recategorize } from "../../categories";
+import { listSources } from "../../sources";
+import { appliesTo, matches } from "../../../shared/rules";
 import { err } from "./shared";
 
 export const rulesRoutes = new Hono<{ Bindings: Env }>();
@@ -14,6 +17,13 @@ export const rulesRoutes = new Hono<{ Bindings: Env }>();
 /** The ids a relay rule may name on this inbox. */
 async function targetIds(env: Env, inbox: InternalInbox): Promise<Set<string>> {
   return new Set([...emailTargets(inbox).map((t) => t.id), ...(await destinationRows(env, inbox.id)).map((r) => r.id)]);
+}
+
+/** The sources and categories a rule may name. An older inbox has none. */
+async function known(env: Env, inbox: InternalInbox): Promise<Known> {
+  if (!inbox.one) return { sources: new Set(), categories: new Set() };
+  const [sources, categories] = await Promise.all([listSources(env, inbox.id), categoryIds(env, inbox.id)]);
+  return { sources: new Set(sources.map((s) => s.id)), categories };
 }
 
 function ruleError(c: Parameters<typeof err>[0], e: unknown) {
@@ -32,7 +42,7 @@ rulesRoutes.post("/inboxes/:id/rules", async (c) => {
   if (!inbox) return err(c, 404, "not_found", "Category not found");
   const body = await c.req.json().catch(() => null);
   try {
-    const input = parseRuleInput(body, await targetIds(c.env, inbox));
+    const input = parseRuleInput(body, await targetIds(c.env, inbox), undefined, await known(c.env, inbox));
     if (ofStage(await listRules(c.env, inbox.id), input.stage).length >= MAX_RULES_PER_STAGE) {
       return err(c, 400, "too_many_rules", `At most ${MAX_RULES_PER_STAGE} rules in a stage.`);
     }
@@ -46,10 +56,10 @@ rulesRoutes.post("/inboxes/:id/rules", async (c) => {
 rulesRoutes.post("/inboxes/:id/rules/test", async (c) => {
   const inbox = await getInboxById(c.env, c.req.param("id"));
   if (!inbox) return err(c, 404, "not_found", "Category not found");
-  const body = (await c.req.json().catch(() => null)) as { match_type?: unknown; conditions?: unknown } | null;
+  const body = (await c.req.json().catch(() => null)) as { match_type?: unknown; conditions?: unknown; source_ids?: unknown } | null;
   const given = Array.isArray(body?.conditions) ? (body.conditions as Condition[]).slice(0, MAX_CONDITIONS) : [];
   const complete = given.every((x) => typeof x?.field === "string" && typeof x.value === "string" && !conditionProblem(x));
-  return c.json({ ok: true, ...(await testRule(c.env, inbox, { match_type: body?.match_type === "any" || body?.match_type === "everything" ? body.match_type : "all", conditions: complete ? given : [] })) });
+  return c.json({ ok: true, ...(await testRule(c.env, inbox, { match_type: body?.match_type === "any" || body?.match_type === "everything" ? body.match_type : "all", conditions: complete ? given : [], source_ids: Array.isArray(body?.source_ids) ? body.source_ids.filter((x): x is string => typeof x === "string") : [] })) });
 });
 
 /** The order drop and spam / archive rules are checked in: `ids` lists a stage's rules, first one first. */
@@ -74,10 +84,10 @@ rulesRoutes.patch("/inboxes/:id/rules/:ruleId", async (c) => {
   if (!inbox || !rule) return err(c, 404, "not_found", "Rule not found");
   const body = await c.req.json().catch(() => null);
   try {
-    const next = parseRuleInput(body, await targetIds(c.env, inbox), rule);
+    const next = parseRuleInput(body, await targetIds(c.env, inbox), rule, await known(c.env, inbox));
     const theirs = ownedMessages(c.env, "inbox_id");
-    await c.env.DB.prepare(`UPDATE inbox_rules SET name = ?, enabled = ?, match_type = ?, conditions_json = ?, action_json = ? WHERE id = ? AND inbox_id = ? AND ${theirs.sql}`)
-      .bind(next.name, next.enabled ? 1 : 0, next.match_type, JSON.stringify(next.conditions), JSON.stringify(next.action), rule.id, inbox.id, ...theirs.args)
+    await c.env.DB.prepare(`UPDATE inbox_rules SET name = ?, enabled = ?, match_type = ?, conditions_json = ?, action_json = ?, source_ids = ? WHERE id = ? AND inbox_id = ? AND ${theirs.sql}`)
+      .bind(next.name, next.enabled ? 1 : 0, next.match_type, JSON.stringify(next.conditions), JSON.stringify(next.action), JSON.stringify(next.source_ids), rule.id, inbox.id, ...theirs.args)
       .run();
     // The setting follows the spam trap rule, so the form's sample code and the message view name the same field.
     if (rule.id === trapRuleId(inbox.id) && trapFieldOf(next.conditions) !== inbox.honeypot_field) {
@@ -88,6 +98,23 @@ rulesRoutes.patch("/inboxes/:id/rules/:ruleId", async (c) => {
   } catch (e) {
     return ruleError(c, e);
   }
+});
+
+/**
+ * Puts the messages already in the inbox that match a category rule into its categories, a page at a time: `before` is where the
+ * last answer (`next`) left off. Nothing else about them changes, and nothing is relayed.
+ */
+rulesRoutes.post("/inboxes/:id/rules/:ruleId/apply", async (c) => {
+  const inbox = await getInboxById(c.env, c.req.param("id"));
+  const rule = inbox && (await listRules(c.env, inbox.id)).find((r) => r.id === c.req.param("ruleId"));
+  if (!inbox || !rule) return err(c, 404, "not_found", "Rule not found");
+  if (rule.action.type !== "label") return err(c, 400, "validation", "Only a rule that puts posts in a category can be used on posts that are already here.");
+  const body = (await c.req.json().catch(() => null)) as { before?: unknown } | null;
+  const before = typeof body?.before === "number" ? body.before : Number.MAX_SAFE_INTEGER;
+  const { messages, last, more } = await storedMessages(c.env, inbox, 50, "status = 'received' AND trashed_at IS NULL AND created_at < ?", [before]);
+  const matched = messages.filter((m) => appliesTo(rule, m.source_id) && matches(rule, m.envelope)).map((m) => m.id);
+  if (matched.length) await recategorize(c.env, matched, rule.action.category_ids, []);
+  return c.json({ ok: true, matched: matched.length, next: more ? last : null });
 });
 
 rulesRoutes.delete("/inboxes/:id/rules/:ruleId", async (c) => {

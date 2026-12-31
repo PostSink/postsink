@@ -26,6 +26,9 @@ export interface Arrival {
   auth: string | null;
   /** The spam trap field, which is a control field too: it has a rule of its own. */
   trap: string;
+  visitor?: string | null;
+  source?: string | null;
+  categories?: string[];
 }
 
 export function envelopeFrom(o: Arrival): Envelope {
@@ -47,10 +50,13 @@ export function envelopeFrom(o: Arrival): Envelope {
       country: o.country,
       ip: o.ip,
       auth: o.auth,
+      visitor: o.visitor ?? null,
+      source: o.source || null,
       get links() {
         return fields().join("\n").match(LINK)?.length ?? 0;
       },
     },
+    ...(o.categories ? { categories: o.categories } : {}),
     get raw() {
       return (text ??= new TextDecoder().decode(o.bytes));
     },
@@ -58,11 +64,11 @@ export function envelopeFrom(o: Arrival): Envelope {
 }
 
 /** From a stored request. A body that can't be read as its content type has no `body.*`, only `raw`. */
-export async function storedEnvelope(received: Received, authVia: string | null, country: string | null, trap: string): Promise<Envelope> {
+export async function storedEnvelope(received: Received, authVia: string | null, country: string | null, trap: string, more: Pick<Arrival, "visitor" | "source" | "categories"> = {}): Promise<Envelope> {
   const { bytes, contentType } = unwrapGithub(received, authVia);
   let entries: [string, unknown][] = [];
   try {
     entries = (await parseEntries(bytes, contentType)).entries;
   } catch { /* raw only */ }
-  return envelopeFrom({ entries, bytes: received.bytes, headers: received.headers, country, ip: null, auth: authVia, trap });
+  return envelopeFrom({ entries, bytes: received.bytes, headers: received.headers, country, ip: null, auth: authVia, trap, ...more });
 }

@@ -45,21 +45,21 @@ export function BusiestTimes({ a }: { a: Analytics }) {
   const weekday = dayBuckets.length - weekend;
   const sum = (rows: number[][]) => rows.reduce((t, row) => t + row.reduce((x, y) => x + y, 0), 0);
   const facts: [string, string, string][] = a.granularity === "day" && weekday > 0 && weekend > 0
-    ? [["Weekdays", n(Math.round(sum(grid.slice(0, 5)) / weekday)), "messages a day"], ["Weekends", n(Math.round(sum(grid.slice(5)) / weekend)), "messages a day"], ["Quietest hour", hour(quiet), "UTC"]]
+    ? [["Weekdays", n(Math.round(sum(grid.slice(0, 5)) / weekday)), "posts a day"], ["Weekends", n(Math.round(sum(grid.slice(5)) / weekend)), "posts a day"], ["Quietest hour", hour(quiet), "UTC"]]
     : [["Busiest hour", hour(busy), "UTC"], ["Quietest hour", hour(quiet), "UTC"]];
 
   return (
     <Card className="rise [--card-spacing:--spacing(5)]" style={{ animationDelay: "280ms" }}>
-      <Heading title="Busiest times" hint="When messages arrive, by weekday and hour (UTC)" />
+      <Heading title="Busiest times" hint="When posts arrive, by weekday and hour (UTC)" />
       <CardContent>
-        {top === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No messages in this period.</p> : (
+        {top === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No posts in this period.</p> : (
           <>
-            <p className="text-sm">Most active: {DAYS[peak.d]}, {hour(peak.h)}–{hour((peak.h + 1) % 24)} UTC, with {n(peak.v)} {peak.v === 1 ? "message" : "messages"} in that hour{a.granularity === "day" ? " of the week" : ""}.</p>
+            <p className="text-sm">Most active: {DAYS[peak.d]}, {hour(peak.h)}–{hour((peak.h + 1) % 24)} UTC, with {n(peak.v)} {peak.v === 1 ? "post" : "posts"} in that hour{a.granularity === "day" ? " of the week" : ""}.</p>
             <div className="mt-4 grid grid-cols-[1.8rem_1fr] items-center gap-x-1.5 gap-y-[3px]">
               {grid.map((row, d) => (
                 <div key={d} className="contents">
                   <span className="text-xs text-muted-foreground">{DAYS[d]}</span>
-                  <div role="img" aria-label={`${DAYS[d]}: ${n(row.reduce((x, y) => x + y, 0))} messages, busiest at ${hour(row.indexOf(Math.max(...row)))}`} className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]">
+                  <div role="img" aria-label={`${DAYS[d]}: ${n(row.reduce((x, y) => x + y, 0))} posts, busiest at ${hour(row.indexOf(Math.max(...row)))}`} className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]">
                     {row.map((v, h) => <div key={h} className="aspect-square rounded-[3px]" style={{ background: shade(level(v)) }} onMouseEnter={() => setAt({ d, h })} onMouseLeave={() => setAt(null)} />)}
                   </div>
                 </div>
@@ -68,12 +68,12 @@ export function BusiestTimes({ a }: { a: Analytics }) {
               <div aria-hidden className="relative h-4 text-[11px] text-muted-foreground">{[0, 6, 12, 18].map((h) => <span key={h} className="absolute" style={{ left: `${(h / 24) * 100}%` }}>{String(h).padStart(2, "0")}</span>)}</div>
             </div>
             <div className="mt-2 flex min-h-5.5 items-center justify-between gap-3 text-xs text-muted-foreground">
-              <span className="tabular-nums">{at ? `${DAYS[at.d]} ${hour(at.h)} UTC · ${n(grid[at.d][at.h])} ${grid[at.d][at.h] === 1 ? "message" : "messages"}` : "Point at a cell to read it"}</span>
+              <span className="tabular-nums">{at ? `${DAYS[at.d]} ${hour(at.h)} UTC · ${n(grid[at.d][at.h])} ${grid[at.d][at.h] === 1 ? "post" : "posts"}` : "Point at a cell to read it"}</span>
               <span aria-hidden className="flex items-center gap-1 text-[11px]">Fewer {[1, 2, 3, 4, 5].map((l) => <span key={l} className="h-2.5 w-3.5 rounded-[3px]" style={{ background: shade(l) }} />)} More</span>
             </div>
             <dl className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-3 border-t pt-4">
               {facts.map(([k, v, s]) => (
-                <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="text-xl font-semibold tracking-[-0.01em] tabular-nums">{v}</dd><dd className="text-xs text-muted-foreground">{s}</dd></div>
+                <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd><dd className="text-xs text-muted-foreground">{s}</dd></div>
               ))}
             </dl>
           </>
@@ -118,12 +118,12 @@ export function RelayHealth({ a }: { a: Analytics }) {
             </div>
             {a.relay_failures.length > 0 && (
               <div className="mt-4 border-t pt-3.5">
-                <h3 className="mb-1 text-[13px] font-semibold text-muted-foreground">Most common failures</h3>
+                <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Most common failures</h3>
                 <ul>
                   {a.relay_failures.map((f) => {
                     const { kind, to } = relayText(f);
                     return (
-                      <li key={`${f.code}${f.relay_id}`} className="flex items-baseline gap-2.5 py-1.5 text-[13px]">
+                      <li key={`${f.code}${f.relay_id}`} className="flex items-baseline gap-2.5 py-1.5 text-xs">
                         <code className="shrink-0 font-mono text-destructive">{f.code}</code>
                         <span className="min-w-0 flex-1 truncate text-muted-foreground">{kind}{to && ` · ${to}`}</span>
                         <strong className="shrink-0 font-semibold tabular-nums">{n(f.count)}</strong>
@@ -148,7 +148,7 @@ export function Formats({ a }: { a: Analytics }) {
   const rows = (["json", "form", "text"] as const).map((k) => a.formats.find((f) => f.format === k)).filter((f): f is Analytics["formats"][number] => !!f && f.count > 0);
   return (
     <Card className="rise [--card-spacing:--spacing(5)]" style={{ animationDelay: "360ms" }}>
-      <Heading title="Message formats" hint="By content type, with the average size" />
+      <Heading title="Formats" hint="By content type, with the average size" />
       <CardContent>
         {total === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Nothing was stored in this period.</p> : (
           <>
@@ -157,7 +157,7 @@ export function Formats({ a }: { a: Analytics }) {
             </div>
             <ul className="mt-3.5 space-y-2.5">
               {rows.map((f) => (
-                <li key={f.format} className="flex items-center gap-2 text-[13px]">
+                <li key={f.format} className="flex items-center gap-2 text-xs">
                   <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: FORMAT_COLOR[f.format] }} />
                   <span className="flex-1">{FORMAT_LABEL[f.format]}</span>
                   {f.avg_size !== null && <span className="text-xs text-muted-foreground tabular-nums">avg {size(f.avg_size)}</span>}
@@ -181,7 +181,7 @@ export function RankCard({ title, hint, rows, mono, delay }: { title: string; hi
       <CardContent className="space-y-3.5">
         {rows.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet.</p> : rows.map((r) => (
           <div key={r.name}>
-            <div className="mb-1.5 flex justify-between gap-3 text-[13px]">
+            <div className="mb-1.5 flex justify-between gap-3 text-xs">
               <span className={cn("min-w-0 truncate", mono && "font-mono text-xs")} title={r.name}>{r.label ?? r.name}{r.label && r.label !== r.name && <code className="ml-1.5 font-mono text-[11.5px] text-muted-foreground">{r.name}</code>}</span>
               <span className="shrink-0 text-muted-foreground tabular-nums">{n(r.count)}</span>
             </div>
