@@ -144,7 +144,7 @@ function Usage({ usage, inboxes: count, maxBytes }: { usage: PlanUsage; inboxes:
   const next = new Date(usage.resets_at ?? Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
   const full = usage.inboxes_limit !== null && count >= usage.inboxes_limit;
   const figures: [string, string, string?][] = [
-    ["Inboxes", usage.inboxes_limit === null ? `${count}, no limit` : `${count} of ${usage.inboxes_limit}`, full ? "All in use" : undefined],
+    ["Categories", usage.inboxes_limit === null ? `${count}, no limit` : `${count} of ${usage.inboxes_limit}`, full ? "All in use" : undefined],
     ["Messages kept for", keptText(usage.retention_limit_days)],
     ["Largest message", sizeText(maxBytes)],
   ];
@@ -175,8 +175,8 @@ function Usage({ usage, inboxes: count, maxBytes }: { usage: PlanUsage; inboxes:
         </dl>
       </Panel>
       <Panel>
-        <Row><Title>What's in each inbox now</Title></Row>
-        <PanelTable className="max-sm:[&_tbody_tr]:grid-cols-[repeat(4,auto)] max-sm:[&_tbody_tr]:justify-between max-sm:[&_tbody_tr]:gap-x-2" head={[["Inbox", "34%"], ["Messages", "18%"], ["Spam", "14%"], ["Relay failed", "16%"], ["Last message", "18%"]]}>
+        <Row><Title>What's in each category now</Title></Row>
+        <PanelTable className="max-sm:[&_tbody_tr]:grid-cols-[repeat(4,auto)] max-sm:[&_tbody_tr]:justify-between max-sm:[&_tbody_tr]:gap-x-2" head={[["Category", "34%"], ["Messages", "18%"], ["Spam", "14%"], ["Relay failed", "16%"], ["Last message", "18%"]]}>
           {data?.inboxes.map((i) => (
             <tr key={i.id}>
               <th scope="row">{i.name}</th>
@@ -186,7 +186,7 @@ function Usage({ usage, inboxes: count, maxBytes }: { usage: PlanUsage; inboxes:
               <td data-label="Last message">{when(i.stats.last_at)}</td>
             </tr>
           ))}
-          {data?.inboxes.length === 0 && <tr><td colSpan={5} className="text-muted-foreground">No inboxes yet.</td></tr>}
+          {data?.inboxes.length === 0 && <tr><td colSpan={5} className="text-muted-foreground">No categories yet.</td></tr>}
         </PanelTable>
       </Panel>
     </>
@@ -243,21 +243,21 @@ function Defaults({ instance }: { instance: InstanceInfo }) {
     <>
       <Retention days={fallback} max={max} />
       <Panel>
-        <Row><About heading title="What each inbox does">An inbox can override the default in its own settings.</About></Row>
-        <PanelTable head={[["Inbox", "40%"], ["Keeps messages", "30%"], ["Set by", "30%"]]}>
+        <Row><About heading title="What each category does">A category can override the default in its own settings.</About></Row>
+        <PanelTable head={[["Category", "40%"], ["Keeps messages", "30%"], ["Set by", "30%"]]}>
           {data?.inboxes.map((i) => (
             <tr key={i.id}>
-              <th scope="row"><Link to={`/inboxes/${i.id}`} className="rounded-sm hover:text-primary">{i.name}</Link></th>
+              <th scope="row"><Link to={`/categories/${i.id}`} className="rounded-sm hover:text-primary">{i.name}</Link></th>
               {/* A plan's limit applies over whatever an inbox says. */}
               <td data-label="Keeps messages">{daysText(i.retention_days === null ? fallback : max ? Math.min(i.retention_days || max, max) : i.retention_days)}</td>
               <td data-label="Set by">{i.retention_days === null ? "Default" : "Its own setting"}</td>
             </tr>
           ))}
-          {data?.inboxes.length === 0 && <tr><td colSpan={3} className="text-muted-foreground">No inboxes yet.</td></tr>}
+          {data?.inboxes.length === 0 && <tr><td colSpan={3} className="text-muted-foreground">No categories yet.</td></tr>}
         </PanelTable>
       </Panel>
       {instance.auth_mode !== "accounts" && <StorageCard storage={instance.storage} />}
-      <p className="text-muted-foreground">Spam filters, keys and relays to Discord, Slack, Telegram, ntfy or your own server are set on each inbox.</p>
+      <p className="text-muted-foreground">Spam filters, keys and relays to Discord, Slack, Telegram, ntfy or your own server are set on each category.</p>
     </>
   );
 }
@@ -345,8 +345,8 @@ export default function SettingsPage() {
       ...(Plan ? [{ id: "plan", label: "Plan and billing", note: i.read_only ? undefined : capital(usage!.name) } as Item] : []),
       ...(usage ? [{ id: "usage", label: "Usage" } as Item] : []),
     ]],
-    ["All inboxes", [
-      { id: "defaults", label: "Inbox defaults" },
+    ["All categories", [
+      { id: "defaults", label: "Category defaults" },
       { id: "export", label: "Data export", note: i.export_refused ? extension?.paidNote : undefined },
     ]],
     // With accounts email goes through the service's own relay: there is nothing to set up, only addresses to verify.
@@ -363,10 +363,10 @@ export default function SettingsPage() {
     account: accounts ? ["Just you", "Profile and sign-in", "Who you are here and how you get in."] : ["This instance", "Dashboard access", "How you get into this PostSink."],
     plan: ["Your account", "Plan and billing", "What you pay for, and where your receipts are."],
     usage: ["Your account", "Usage", `What you have used of your ${capital(usage?.name ?? "")} plan.`],
-    defaults: ["Every inbox", "Inbox defaults", "Applies to all inboxes unless one says otherwise."],
-    export: ["Every inbox", "Data export", "Download your messages to keep, or to open in a spreadsheet."],
-    providers: ["Shared by all inboxes", "Email providers", "What email copies are sent with. Add the domains each one sends from and test them; optional."],
-    destinations: ["Shared by all inboxes", "Email destinations", managed ? "The addresses email copies are sent to. Verify an address with a code to use it." : "The addresses email copies are sent to. Test each one with a provider."],
+    defaults: ["Every category", "Category defaults", "Applies to every category unless one says otherwise."],
+    export: ["Every category", "Data export", "Download your messages to keep, or to open in a spreadsheet."],
+    providers: ["Shared by all categories", "Email providers", "What email copies are sent with. Add the domains each one sends from and test them; optional."],
+    destinations: ["Shared by all categories", "Email destinations", managed ? "The addresses email copies are sent to. Verify an address with a code to use it." : "The addresses email copies are sent to. Test each one with a provider."],
   };
   const [scope, title, lead] = heads[section];
 

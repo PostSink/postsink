@@ -43,7 +43,7 @@ admin.use("*", async (c, next) => {
 
 // With accounts: someone else's inbox or message answers exactly like one that doesn't exist.
 admin.use("/inboxes/:id/*", async (c, next) => {
-  if (c.env.TENANT !== undefined && !(await getInboxById(c.env, c.req.param("id") ?? ""))) return err(c, 404, "not_found", "Inbox not found");
+  if (c.env.TENANT !== undefined && !(await getInboxById(c.env, c.req.param("id") ?? ""))) return err(c, 404, "not_found", "Category not found");
   await next();
 });
 admin.use("/messages/:id/*", async (c, next) => {

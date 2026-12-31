@@ -217,7 +217,7 @@ export function RuleDrawer({ inboxId, initial, targets, onClose }: { inboxId: st
                   </label>
                 );
               })}
-              {!targets.length && <p className="py-3 text-[13px] text-muted-foreground">This inbox has no relays yet. Add one on the Relays tab first.</p>}
+              {!targets.length && <p className="py-3 text-[13px] text-muted-foreground">This category has no relays yet. Add one on the Relays tab first.</p>}
             </div>
           </>
         )}

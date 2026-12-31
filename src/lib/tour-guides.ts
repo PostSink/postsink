@@ -27,13 +27,13 @@ export interface TourStep {
 export const GUIDES: Record<TourGuide, TourStep[]> = {
   main: [
     {
-      title: "Your inbox is ready",
+      title: "Your first category is ready",
       body: "Here is a quick look at where things are. Use Next to go on, or Skip to close it. You can take this tour again from your account menu.",
     },
     {
       target: "messages-list",
       title: "Messages",
-      body: "Everything posted to your inbox shows up here, newest first. Unread shows only what you haven’t opened yet.",
+      body: "Everything posted to any of your categories shows up here, newest first. Unread shows only what you haven’t opened yet.",
     },
     {
       target: "reader",
@@ -41,14 +41,14 @@ export const GUIDES: Record<TourGuide, TourStep[]> = {
       when: (c) => !c.phone, // on a phone the message opens in place of the list
       title: "Reading a message",
       body: (el) => el?.hasAttribute("data-connect")
-        ? "The message you open shows here, with the fields that were sent. Until this inbox gets its first message, the steps to connect it are here."
+        ? "The message you open shows here, with the fields that were sent. Until this category gets its first message, the steps to connect it are here."
         : "The message you open shows here, with the fields that were sent.",
     },
     {
       target: "inbox-switcher",
       sidebar: true,
-      title: "Your inboxes",
-      body: "Switch between inboxes, see all of them together, or make a new one.",
+      title: "Your categories",
+      body: "Everything lands in one inbox. Pick a category to see only its messages, pick it again to see all of them, or add a new one with +.",
     },
     {
       target: "folders",
@@ -61,13 +61,13 @@ export const GUIDES: Record<TourGuide, TourStep[]> = {
       sidebar: true,
       optional: true,
       when: (c) => c.inbox,
-      title: "Inbox settings",
-      body: "How to send to this inbox, its rules, where its messages are relayed, and its limits. None of it is required: messages are already saved here.",
+      title: "Category settings",
+      body: "How to send to this category, its rules, where its messages are relayed, and its limits. None of it is required: messages are already saved here.",
     },
     {
       target: "search",
       title: "Search",
-      body: "Search the messages of the inbox you are in, or of all of them.",
+      body: "Search the messages of the category you picked, or of all of them.",
     },
     {
       target: "account",
@@ -79,8 +79,8 @@ export const GUIDES: Record<TourGuide, TourStep[]> = {
   inbox: [
     {
       target: "inbox-tabs",
-      title: "Inbox settings",
-      body: "Everything about this inbox is on these four tabs. Setting them up is optional: messages are saved without any of it.",
+      title: "Category settings",
+      body: "Everything about this category is on these four tabs. Setting them up is optional: messages are saved without any of it.",
     },
     {
       target: "tab-connect",
@@ -100,12 +100,12 @@ export const GUIDES: Record<TourGuide, TourStep[]> = {
     {
       target: "tab-settings",
       title: "Settings",
-      body: "The name, how long messages are kept, the flood limit, exporting messages, and deleting the inbox.",
+      body: "The name, how long messages are kept, the flood limit, exporting messages, and deleting the category.",
     },
     {
       target: "inbox-actions",
       title: "Pause or go back",
-      body: "Pause turns new messages away until you resume the inbox. Open inbox goes back to its messages.",
+      body: "Pause turns new messages away until you resume the category. Open messages goes back to its messages.",
     },
   ],
 
@@ -171,7 +171,7 @@ export const GUIDES: Record<TourGuide, TourStep[]> = {
     {
       target: "relay-list",
       title: "Where messages go",
-      body: "Relays send messages on from this inbox. With none, messages just stay here.",
+      body: "Relays send messages on from this category. With none, messages just stay here.",
     },
     {
       target: "add-relay",

@@ -19,7 +19,7 @@ import { originsFromSite, senderDomainFromSite } from "@/lib/site";
 import type { Inbox } from "@shared/types";
 
 const steps = [
-  { id: "inbox", title: "Your inbox", hint: "Name and website" },
+  { id: "inbox", title: "Your category", hint: "Name and website" },
   { id: "live", title: "Live", hint: "Add it to your site" },
 ] as const;
 
@@ -71,23 +71,23 @@ export default function InboxWizard() {
 
   const footer = done ? (
     <>
-      <Button variant="ghost" size="lg" onClick={() => navigate(`/inboxes/${done.inbox.id}`)}>Inbox settings</Button>
-      <Button size="lg" onClick={() => navigate(`/mail/inbox/${done.inbox.id}`)}>Open inbox <ArrowRight /></Button>
+      <Button variant="ghost" size="lg" onClick={() => navigate(`/categories/${done.inbox.id}`)}>Category settings</Button>
+      <Button size="lg" onClick={() => navigate(`/mail/category/${done.inbox.id}`)}>Open messages <ArrowRight /></Button>
     </>
   ) : (
     <>
       <span />
       <div className="flex items-center gap-3">
         {err && <span className="hidden text-xs text-muted-foreground sm:inline">{err}</span>}
-        <Button size="lg" type="submit" form="inbox-form" disabled={!!err || create.isPending}>{create.isPending ? <Loader2 className="animate-spin" /> : <Rocket />} Create inbox</Button>
+        <Button size="lg" type="submit" form="inbox-form" disabled={!!err || create.isPending}>{create.isPending ? <Loader2 className="animate-spin" /> : <Rocket />} Create category</Button>
       </div>
     </>
   );
 
   return (
     <OnboardingShell
-      title={first ? "Welcome to PostSink" : "New inbox"}
-      tagline={first ? "Create your first inbox. It takes a minute, and no email is needed." : "Each inbox collects the messages from one form or app."}
+      title={first ? "Welcome to PostSink" : "New category"}
+      tagline={first ? "Create your first category. It takes a minute, and no email is needed." : "Each category collects the messages from one form or app, all in your one inbox."}
       steps={steps}
       current={current}
       wide={!!done}
@@ -103,7 +103,7 @@ export default function InboxWizard() {
               <PartyPopper className="relative size-7 animate-in zoom-in-50 duration-500" />
             </div>
             <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">{done.inbox.name} is ready</h2>
-            <p className="text-base text-muted-foreground md:text-lg">Post to it from your site and the messages show up in this inbox.</p>
+            <p className="text-base text-muted-foreground md:text-lg">Post to it from your site and the messages show up under this category.</p>
           </div>
           <div className="space-y-4">
             {done.apiKey && (
@@ -117,15 +117,15 @@ export default function InboxWizard() {
                 {/* With accounts, a new form may already email its owner (the service's `defaultEmail`). */}
                 {done.inbox.forward_enabled && done.inbox.forward_to.length
                   ? <div><div className="font-medium">Each message is also emailed to {done.inbox.forward_to.join(", ")}</div><p className="text-sm text-muted-foreground">Change the address or switch it off under Relays.</p></div>
-                  : <div><div className="font-medium">Also email me a copy?</div><p className="text-sm text-muted-foreground">Optional. Messages are already saved in this inbox.</p></div>}
+                  : <div><div className="font-medium">Also email me a copy?</div><p className="text-sm text-muted-foreground">Optional. Messages are already saved under this category.</p></div>}
               </div>
-              <Button variant="outline" size="lg" className="shrink-0" onClick={() => navigate(`/inboxes/${done.inbox.id}?tab=relays`)}>{done.inbox.forward_enabled && done.inbox.forward_to.length ? "Email settings" : "Yes, set up email"}</Button>
+              <Button variant="outline" size="lg" className="shrink-0" onClick={() => navigate(`/categories/${done.inbox.id}?tab=relays`)}>{done.inbox.forward_enabled && done.inbox.forward_to.length ? "Email settings" : "Yes, set up email"}</Button>
             </div>
           </div>
         </>
       ) : (
         <>
-          <PageHeading title="Name your inbox" subtitle="Every form or app gets its own inbox, so messages never get mixed up." icon={<InboxIcon className="size-6" />} />
+          <PageHeading title="Name your category" subtitle="Every form or app gets its own category in your one inbox, so you can see each on its own or all together." icon={<InboxIcon className="size-6" />} />
           <form id="inbox-form" className="contents" onSubmit={(e) => { e.preventDefault(); if (!err && !create.isPending) void save(); }}>
           <FieldGroup>
             <Field>

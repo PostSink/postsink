@@ -39,12 +39,12 @@ export function SettingsTab({ inbox, d, set, onDelete }: { inbox: Inbox; d: Draf
           <Labelled label="Description"><Input className={settingsField} placeholder="Optional" value={d.description} onChange={(e) => set({ description: e.target.value })} /></Labelled>
         </Row>
         <Row>
-          <div className="min-w-0"><span className="font-semibold">Inbox ID</span> <code className="text-[13px] break-all text-muted-foreground">{inboxAddress(inbox)}</code></div>
-          <CopyButton value={inboxAddress(inbox)} label="Inbox ID" size="sm" />
+          <div className="min-w-0"><span className="font-semibold">Category ID</span> <code className="text-[13px] break-all text-muted-foreground">{inboxAddress(inbox)}</code></div>
+          <CopyButton value={inboxAddress(inbox)} label="Category ID" size="sm" />
         </Row>
         {inbox.short && (
           <Row>
-            <div className="min-w-0"><span className="font-semibold">Full ID</span> <code className="text-[13px] break-all text-muted-foreground">{inbox.slug}</code><p className="text-[13px] text-muted-foreground">Works in the address just like the Inbox ID.</p></div>
+            <div className="min-w-0"><span className="font-semibold">Full ID</span> <code className="text-[13px] break-all text-muted-foreground">{inbox.slug}</code><p className="text-[13px] text-muted-foreground">Works in the address just like the Category ID.</p></div>
             <CopyButton value={inbox.slug} label="Full ID" size="sm" />
           </Row>
         )}
@@ -69,8 +69,8 @@ export function SettingsTab({ inbox, d, set, onDelete }: { inbox: Inbox; d: Draf
       <Panel>
         <ExportRow inboxId={inbox.id} inboxName={inbox.name} refused={instance?.export_refused} />
         <Row>
-          <About heading title={<span className="text-destructive">Delete inbox</span>} className="flex-[1_1_18rem]">Removes the inbox, its keys, its rules and every message.</About>
-          <Button variant="outline" className={cn(settingsButton, "text-destructive hover:text-destructive")} onClick={onDelete}>Delete inbox</Button>
+          <About heading title={<span className="text-destructive">Delete category</span>} className="flex-[1_1_18rem]">Removes the category, its keys, its rules and every message in it.</About>
+          <Button variant="outline" className={cn(settingsButton, "text-destructive hover:text-destructive")} onClick={onDelete}>Delete category</Button>
         </Row>
       </Panel>
     </>

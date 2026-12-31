@@ -181,15 +181,15 @@ function StatsDrawer({ target, name, test, onClose }: { target: StatsTarget; nam
             )}
           </section>
           <section className="flex flex-col gap-2.5">
-            <h3 className="font-semibold">Inboxes using it{s.inboxes.length > 0 && <span className="ml-2 font-normal text-muted-foreground">{s.inboxes.length}</span>}</h3>
+            <h3 className="font-semibold">Categories using it{s.inboxes.length > 0 && <span className="ml-2 font-normal text-muted-foreground">{s.inboxes.length}</span>}</h3>
             {s.inboxes.length === 0
-              ? <p className="text-muted-foreground">{kind === "domain" ? "No inbox sends from this domain." : "No inbox forwards to this address."}</p>
+              ? <p className="text-muted-foreground">{kind === "domain" ? "No category sends from this domain." : "No category forwards to this address."}</p>
               : (
                 <ul className="divide-y rounded-xl border">
                   {s.inboxes.map((i) => (
                     <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
                       <div className="min-w-0">
-                        <Link className="font-medium break-words underline-offset-2 hover:underline" to={`/inboxes/${i.id}?tab=relays`} onClick={onClose}>{i.name}</Link>
+                        <Link className="font-medium break-words underline-offset-2 hover:underline" to={`/categories/${i.id}?tab=relays`} onClick={onClose}>{i.name}</Link>
                         <div className="text-[13px] text-muted-foreground">{i.forwarding ? "Sending email copies" : "Email copies are off"}{i.last_at ? ` · last ${fmtTime(i.last_at)}` : ""}</div>
                       </div>
                       <div className="text-[13px] tabular-nums text-muted-foreground">{i.sent.toLocaleString()} delivered{i.failed > 0 && <span className="text-destructive"> · {i.failed.toLocaleString()} failed</span>}</div>
@@ -198,7 +198,7 @@ function StatsDrawer({ target, name, test, onClose }: { target: StatsTarget; nam
                 </ul>
               )}
           </section>
-          {kind === "domain" && <p className="text-[13px] text-muted-foreground">Counted through the inboxes that send from this domain as they are set up now.</p>}
+          {kind === "domain" && <p className="text-[13px] text-muted-foreground">Counted through the categories that send from this domain as they are set up now.</p>}
         </>
       )}
     </Drawer>
@@ -207,8 +207,8 @@ function StatsDrawer({ target, name, test, onClose }: { target: StatsTarget; nam
 
 /** The sentence under a provider's name: which of its domains can be used. */
 const domainNote = (provider: ForwardProvider, readable: boolean) => provider === "resend" && readable
-  ? "Domains in your Resend account are listed. Send a test from each; only tested ones can be used by an inbox."
-  : "Add each domain you send from, then send a test. Only tested ones can be used by an inbox.";
+  ? "Domains in your Resend account are listed. Send a test from each; only tested ones can be used by a category."
+  : "Add each domain you send from, then send a test. Only tested ones can be used by a category.";
 
 /**
  * One provider's domains. A Cloudflare domain is written down and its DNS looked at; a Resend domain is listed when the key may
@@ -281,7 +281,7 @@ export function ProviderDomains({ provider }: { provider: ForwardProvider }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {del?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>It leaves this list and has to be tested again if you add it back. Inboxes already sending from it keep their sender, and nothing changes in {NAME[provider]}.</AlertDialogDescription>
+            <AlertDialogDescription>It leaves this list and has to be tested again if you add it back. Categories already sending from it keep their sender, and nothing changes in {NAME[provider]}.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={async () => { if (del) { try { await remove.mutateAsync(del.name); toast.success("Domain removed"); } catch (e) { toast.error((e as Error).message); } setDel(null); } }}>Remove</AlertDialogAction></AlertDialogFooter>
@@ -333,7 +333,7 @@ export function EmailDestinations() {
       <Panel>
         <Row>
           <About heading title="Emails" className="flex-[1_1_16rem]">
-            Send a test to each address. Only tested ones can be used by an inbox.
+            Send a test to each address. Only tested ones can be used by a category.
           </About>
           <form className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-nowrap" onSubmit={async (e) => {
             e.preventDefault();
@@ -379,7 +379,7 @@ export function EmailDestinations() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {del?.email}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It leaves this list and has to be tested again if you add it back. Inboxes already forwarding to it keep doing so.
+              It leaves this list and has to be tested again if you add it back. Categories already forwarding to it keep doing so.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel>

@@ -145,7 +145,7 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
 
         <p className="text-[13px] text-muted-foreground" data-tour="relay-rule-note">A new relay receives nothing until a relay rule sends messages to it. Add one under <Link className="underline underline-offset-2" to={`?tab=rules`} onClick={onClose}>Rules</Link>.</p>
 
-        {full && <p className="text-[13px] text-muted-foreground">{type === "email" ? "10 addresses is the most per inbox." : "5 chat, push and webhook relays is the most per inbox."}</p>}
+        {full && <p className="text-[13px] text-muted-foreground">{type === "email" ? "10 addresses is the most per category." : "5 chat, push and webhook relays is the most per category."}</p>}
         {shown && <p className="text-[13px] text-destructive" role="alert">{shown.message}</p>}
         {(problem?.code === "forwarding_needs_cloudflare" || problem?.code === "forwarding_needs_resend") && <ConfigureProvider provider={problem.code === "forwarding_needs_resend" ? "resend" : "cloudflare"} />}
         {(problem?.code === "sender_untested" || problem?.code === "recipient_untested") && <Button asChild variant="outline" className={cn(settingsButton, "self-start")}><Link to="/settings?tab=providers">Open Account settings to send a test</Link></Button>}

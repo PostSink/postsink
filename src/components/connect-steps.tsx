@@ -23,13 +23,13 @@ function stepsFor(inbox: Inbox, postBase: string, signing: boolean): Step[] {
     const sites = inbox.allowed_origins.map((o) => o.replace(/^https?:\/\//, ""));
     return [
       { title: "Add the form to your site", text: "Paste this in, or point a form you already have at the address in it.", show: <IntegrationGuide inbox={inbox} postBase={postBase} hideUrl /> },
-      { title: "Check which sites may post", text: sites.length ? <>Only {sites.join(", ")} can send to this inbox now. Add any other site you use under Rules.</> : "Any site can send to this inbox now. You can limit it under Rules." },
+      { title: "Check which sites may post", text: sites.length ? <>Only {sites.join(", ")} can send to this category now. Add any other site you use under Rules.</> : "Any site can send to this category now. You can limit it under Rules." },
       { title: "Fill in the form on your site", text: "What you send shows up here." },
     ];
   }
   if (inbox.kind === "webhook") {
     return [
-      { title: "Copy one of this inbox’s addresses", text: "Short or full, both work the same.", show: address },
+      { title: "Copy one of this category’s addresses", text: "Short or full, both work the same.", show: address },
       { title: "Get a key or a signing secret", text: signing ? "Under Connect. Use a signing secret for GitHub, Stripe and others that ask for one, and a URL key for a service that only takes an address." : "Under Connect. Make a URL key, which becomes part of the address you give the service." },
       { title: "Add the webhook in the service", text: "Look for “Webhooks” in its settings. Paste the address, choose JSON if it asks, and pick the events you want." },
       { title: "Let the service send something", text: "The first event shows up here." },
@@ -37,7 +37,7 @@ function stepsFor(inbox: Inbox, postBase: string, signing: boolean): Step[] {
   }
   return [
     { title: "Get a send key", text: "Under Connect. It is shown once, when it is made." },
-    { title: "Post to this inbox", text: "From a script, a server or anything else that can make a request.", show: <IntegrationGuide inbox={inbox} postBase={postBase} /> },
+    { title: "Post to this category", text: "From a script, a server or anything else that can make a request.", show: <IntegrationGuide inbox={inbox} postBase={postBase} /> },
     { title: "Run it", text: "What you send shows up here." },
   ];
 }
@@ -61,7 +61,7 @@ export function ConnectSteps({ inbox }: { inbox: Inbox }) {
           </li>
         ))}
       </ol>
-      <Button asChild className={cn(settingsButton, "max-md:w-full")}><Link to={`/inboxes/${inbox.id}?tab=connect`}>Open Connect</Link></Button>
+      <Button asChild className={cn(settingsButton, "max-md:w-full")}><Link to={`/categories/${inbox.id}?tab=connect`}>Open Connect</Link></Button>
     </div>
   );
 }

@@ -135,7 +135,7 @@ function parseAction(stage: RuleStage, raw: unknown, targets: Set<string>): Rule
   }
   if (a.type !== "route_to" && a.type !== "suppress") throw bad("Choose whether to send or not send.");
   const ids = Array.isArray(a.target_ids) ? [...new Set(a.target_ids.filter((x): x is string => typeof x === "string"))] : [];
-  if (ids.some((id) => !targets.has(id))) throw bad("One of those relays isn't on this inbox any more.");
+  if (ids.some((id) => !targets.has(id))) throw bad("One of those relays isn't on this category any more.");
   if (a.type === "suppress" && a.all === true) return { type: "suppress", target_ids: [], all: true };
   if (!ids.length) throw bad("Choose at least one relay.");
   return { type: a.type, target_ids: ids };

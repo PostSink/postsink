@@ -102,7 +102,7 @@ inboxes.post("/inboxes", async (c) => {
 
 inboxes.get("/inboxes/:id", async (c) => {
   const m = await getInboxById(c.env, c.req.param("id"));
-  if (!m) return err(c, 404, "not_found", "Inbox not found");
+  if (!m) return err(c, 404, "not_found", "Category not found");
   const keys = (await c.env.DB.prepare("SELECT * FROM api_keys WHERE mapping_id = ? ORDER BY created_at DESC").bind(m.id).all()).results.map(rowToKey);
   const destinations = (await destinationRows(c.env, m.id)).map(rowToDestination);
   return c.json({ ok: true, inbox: publicInbox(m), keys, destinations });
@@ -110,7 +110,7 @@ inboxes.get("/inboxes/:id", async (c) => {
 
 inboxes.patch("/inboxes/:id", async (c) => {
   const existing = await getInboxById(c.env, c.req.param("id"));
-  if (!existing) return err(c, 404, "not_found", "Inbox not found");
+  if (!existing) return err(c, 404, "not_found", "Category not found");
   const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   let input;
   try {
@@ -164,7 +164,7 @@ inboxes.delete("/inboxes/:id", async (c) => {
 
 inboxes.post("/inboxes/:id/destinations", async (c) => {
   const m = await getInboxById(c.env, c.req.param("id"));
-  if (!m) return err(c, 404, "not_found", "Inbox not found");
+  if (!m) return err(c, 404, "not_found", "Category not found");
   const body = (await c.req.json().catch(() => null)) as { type?: unknown; name?: unknown; config?: unknown; rules?: unknown; mode?: unknown } | null;
   if (typeof body?.type !== "string" || !(DESTINATION_TYPES as string[]).includes(body.type)) return err(c, 400, "validation", "Choose Discord, Slack, Telegram, ntfy or Webhook.", "type");
   const parsed = parseDestinationConfig(body.type, body.config);

@@ -26,7 +26,7 @@ export async function exportMessages(o: {
     rows.push(...(await Promise.all(page.rows.map(unpackRow))));
     o.onProgress?.(rows.length, total);
     before = page.next_before;
-    if (rows.length >= MAX_ROWS) throw new Error(`That's more than ${MAX_ROWS.toLocaleString()} messages. Export one inbox at a time.`);
+    if (rows.length >= MAX_ROWS) throw new Error(`That's more than ${MAX_ROWS.toLocaleString()} messages. Export one category at a time.`);
   } while (before);
 
   const text = o.format === "csv" ? buildCsv(rows) : buildJson(rows, o.extra);

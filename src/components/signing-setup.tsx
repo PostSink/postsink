@@ -46,7 +46,7 @@ export function SigningSetup({ inbox, url, secret, onSecret }: { inbox: Inbox; u
   if (!active) {
     return (
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void turnOn(scheme, pasted.trim()); }}>
-        <p className="text-sm text-muted-foreground">The service and this inbox share a secret. The service uses it to sign each request, so no key is ever sent. This is what GitHub's <b>Secret</b> field is for.</p>
+        <p className="text-sm text-muted-foreground">The service and this category share a secret. The service uses it to sign each request, so no key is ever sent. This is what GitHub's <b>Secret</b> field is for.</p>
         <Field>
           <FieldLabel htmlFor="signing-scheme">Which service?</FieldLabel>
           <Select value={scheme} onValueChange={(v) => setScheme(v as Scheme)}>

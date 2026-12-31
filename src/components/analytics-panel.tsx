@@ -142,8 +142,8 @@ function ByInbox({ rows }: { rows: Analytics["by_inbox"] }) {
   return (
     <Card className="rise [--card-spacing:--spacing(5)]" style={{ animationDelay: "480ms" }}>
       <CardHeader>
-        <CardTitle className="font-semibold">By inbox</CardTitle>
-        <CardDescription className="mt-0.5 text-xs">Busiest first. Open an inbox to see only its numbers.</CardDescription>
+        <CardTitle className="font-semibold">By category</CardTitle>
+        <CardDescription className="mt-0.5 text-xs">Busiest first. Pick a category to see only its numbers.</CardDescription>
       </CardHeader>
       <CardContent className="px-0">
         {lines.every((l) => l.total === 0) ? <p className="py-8 text-center text-sm text-muted-foreground">No submissions in this period.</p> : (
@@ -151,7 +151,7 @@ function ByInbox({ rows }: { rows: Analytics["by_inbox"] }) {
             <Table className="hidden tabular-nums md:table">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-5">Inbox</TableHead>
+                  <TableHead className="pl-5">Category</TableHead>
                   {["Submissions", "Accepted", "Blocked", "Relays sent", "Unread"].map((h) => <TableHead key={h} className="text-right">{h}</TableHead>)}
                   <TableHead className="pr-5 text-right">Last message</TableHead>
                 </TableRow>

@@ -116,14 +116,14 @@ export function NotificationsPanel() {
           <section>
             <h2 className="mb-2 px-1 text-xs font-semibold text-muted-foreground">Tell me about</h2>
             <div className={card}>
-              {line("new_messages", "New messages", "When a message arrives in an inbox.")}
+              {line("new_messages", "New messages", "When a message arrives.")}
               {line("relay_failures", "Relay failures", "When a relay has failed for good.")}
               {line("previews", "Show sender and subject", "Off: it only says there's a new message.")}
             </div>
           </section>
           {inboxes.length > 1 && (
             <section>
-              <h2 className="mb-2 px-1 text-xs font-semibold text-muted-foreground">From these inboxes</h2>
+              <h2 className="mb-2 px-1 text-xs font-semibold text-muted-foreground">From these categories</h2>
               <div className={card}>
                 {inboxes.map((i) => {
                   const heard = !n.choices.muted.includes(i.id);

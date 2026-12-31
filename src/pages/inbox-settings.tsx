@@ -74,7 +74,7 @@ export default function InboxSettings() {
     } catch (e) { toast.error((e as Error).message); }
   };
   const toggleStatus = async () => {
-    try { await patch.mutateAsync({ status: m.status === "active" ? "paused" : "active" }); toast.success(m.status === "active" ? "Inbox paused" : "Inbox resumed"); }
+    try { await patch.mutateAsync({ status: m.status === "active" ? "paused" : "active" }); toast.success(m.status === "active" ? "Category paused" : "Category resumed"); }
     catch (e) { toast.error((e as Error).message); }
   };
 
@@ -84,10 +84,10 @@ export default function InboxSettings() {
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-2.5">{m.name}
           <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium tracking-normal"><span className={cn("size-[7px] rounded-full", m.status === "active" ? "bg-ok" : "bg-muted-foreground")} />{m.status === "active" ? "Active" : "Paused"}</span></span>}
-        description={`${kindMeta(m.kind).title} inbox, receiving from ${m.mode === "browser" ? "the browser" : "services"}`}
+        description={`${kindMeta(m.kind).title} category, receiving from ${m.mode === "browser" ? "the browser" : "services"}`}
         actions={<div data-tour="inbox-actions" className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
           <Button variant="ghost" className={quiet} onClick={toggleStatus} disabled={patch.isPending}>{m.status === "active" ? "Pause" : "Resume"}</Button>
-          <Button asChild variant="outline" className={cn(settingsButton, "max-sm:px-1.5")}><Link to={`/mail/inbox/${id}`}>Open inbox</Link></Button>
+          <Button asChild variant="outline" className={cn(settingsButton, "max-sm:px-1.5")}><Link to={`/mail/category/${id}`}>Open messages</Link></Button>
         </div>}
       />
 
@@ -121,9 +121,9 @@ export default function InboxSettings() {
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>Delete “{m.name}”?</AlertDialogTitle><AlertDialogDescription>This deletes the inbox, its keys, its rules and all its messages. Forms posting to it will get a “not found”.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle>Delete “{m.name}”?</AlertDialogTitle><AlertDialogDescription>This deletes the category, its keys, its rules and all its messages. Forms posting to it will get a “not found”.</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={async () => { await remove.mutateAsync(undefined as never); qc.removeQueries({ queryKey: ["inbox", id] }); toast.success("Inbox deleted"); navigate("/mail"); }}>Delete</AlertDialogAction></AlertDialogFooter>
+            <AlertDialogAction onClick={async () => { await remove.mutateAsync(undefined as never); qc.removeQueries({ queryKey: ["inbox", id] }); toast.success("Category deleted"); navigate("/mail"); }}>Delete</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </div>

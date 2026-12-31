@@ -370,7 +370,7 @@ export function parseInboxInput(body: unknown, existing?: InternalInbox, managed
     if (!allowed_origins.includes(n)) allowed_origins.push(n);
   }
   if (mode === "browser" && allowed_origins.length === 0) {
-    throw new ValidationError("Browser inboxes need at least one allowed origin", "allowed_origins");
+    throw new ValidationError("Website categories need at least one allowed origin", "allowed_origins");
   }
 
   let turnstile_secret: string | undefined;

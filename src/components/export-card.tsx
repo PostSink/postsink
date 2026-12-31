@@ -49,7 +49,7 @@ export function ExportRow({ inboxId, inboxName, refused }: { inboxId: string; in
   return (
     <Row>
       <About heading title="Export" className="flex-[1_1_18rem]">
-        {refused ?? x.counted ?? "Every message in this inbox. No keys or secrets in the file."}
+        {refused ?? x.counted ?? "Every message in this category. No keys or secrets in the file."}
         {!refused && <label className="mt-1.5 flex items-center gap-2"><Checkbox checked={x.spam} onCheckedChange={(v) => x.setSpam(v === true)} disabled={off} /> Include spam</label>}
       </About>
       <div className="flex gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
@@ -59,7 +59,7 @@ export function ExportRow({ inboxId, inboxName, refused }: { inboxId: string; in
   );
 }
 
-const FORMATS = [["csv", "CSV", "Opens in a spreadsheet, one column per field."], ["json", "JSON", "For scripts. Includes a summary of each inbox."]] as const;
+const FORMATS = [["csv", "CSV", "Opens in a spreadsheet, one column per field."], ["json", "JSON", "For scripts. Includes a summary of each category."]] as const;
 
 /** In Account settings: any inbox, or all of them. `refused` says why the account may not. */
 export function ExportPanel({ refused }: { refused?: string }) {
@@ -85,7 +85,7 @@ export function ExportPanel({ refused }: { refused?: string }) {
             <Select value={which} onValueChange={(v) => { setWhich(v); x.forget(); }} disabled={off}>
               <SelectTrigger id="export-which" className={cn(settingsField, "h-11! min-w-60 max-sm:w-full")}><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Every inbox</SelectItem>
+                <SelectItem value="all">Every category</SelectItem>
                 {x.inboxes.map((i) => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
               </SelectContent>
             </Select>

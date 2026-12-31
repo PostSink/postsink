@@ -85,7 +85,7 @@ export function ConnectPanel({ inbox, keys, baseUrl, postBase, fresh, setFresh }
     <>
       <Panel>
         <Row>
-          <About heading title={browser ? "Add it to your site" : "Send messages to this inbox"}>
+          <About heading title={browser ? "Add it to your site" : "Send messages to this category"}>
             {browser
               ? <>Post your form here. No key needed: only your websites are allowed. <Link to="?tab=rules" replace className="font-medium text-foreground underline underline-offset-4">Change who can post</Link></>
               : "Pick what is sending. All three ways use these addresses."}
@@ -99,7 +99,7 @@ export function ConnectPanel({ inbox, keys, baseUrl, postBase, fresh, setFresh }
             <CopyButton value={a.value} label={inbox.short ? `${a.label} URL` : "URL"} size="sm" />
           </Row>
         ))}
-        {inbox.short && <Row><p className="text-[13px] text-muted-foreground">Both addresses reach this inbox the same way. Use whichever you like.</p></Row>}
+        {inbox.short && <Row><p className="text-[13px] text-muted-foreground">Both addresses reach this category the same way. Use whichever you like.</p></Row>}
         {browser && <Row className="block"><IntegrationGuide inbox={inbox} postBase={postBase} hideUrl /></Row>}
         {!browser && (
           <Row className="grid gap-2.5 max-sm:grid-cols-1 sm:grid-cols-3" role="group" aria-label="What is sending?">

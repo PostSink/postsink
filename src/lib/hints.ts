@@ -19,11 +19,11 @@ export const HINTS: Record<string, string> = {
   honeypot: "A hidden field was filled in, which is almost always a bot.",
   marked_spam: "You moved this to Spam.",
   blocked_keyword: "A blocked keyword matched the content.",
-  too_many_links: "More links than this inbox allows.",
-  field_too_long: "A field was longer than this inbox allows. The limit is a rule under the inbox's Rules → Checks.",
-  missing_field: "A required field was missing. What is required is set under the inbox's Rules → Checks.",
+  too_many_links: "More links than this category allows.",
+  field_too_long: "A field was longer than this category allows. The limit is a rule under the category's Rules → Checks.",
+  missing_field: "A required field was missing. What is required is set under the category's Rules → Checks.",
   invalid_email: "The reply-to field wasn't a valid email address.",
-  check_failed: "It didn't pass one of the checks under the inbox's Rules.",
+  check_failed: "It didn't pass one of the checks under the category's Rules.",
 };
 
 export const SPAM_LABELS: Record<string, string> = {

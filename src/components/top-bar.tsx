@@ -11,7 +11,7 @@ import { useInboxes } from "@/lib/api";
 import { pathFor, readPath } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 
-const TITLES = { messages: "all inboxes", starred: "starred", archived: "archived", spam: "spam", trash: "trash", failed: "relay failed" } as const;
+const TITLES = { messages: "all messages", starred: "starred", archived: "archived", spam: "spam", trash: "trash", failed: "relay failed" } as const;
 
 /** The search box. In the mail views it filters as you type (kept in `?q=`); elsewhere, Enter searches the messages. */
 function SearchBox({ phone }: { phone: boolean }) {
@@ -22,7 +22,7 @@ function SearchBox({ phone }: { phone: boolean }) {
   const { data } = useInboxes();
   const here = readPath(pathname);
   const inMail = pathname.startsWith("/mail");
-  const inboxId = here.inbox ?? (pathname.startsWith("/inboxes/") ? pathname.split("/")[2] : undefined);
+  const inboxId = here.inbox ?? (pathname.startsWith("/categories/") ? pathname.split("/")[2] : undefined);
   const inbox = data?.inboxes.find((i) => i.id === inboxId);
   const view = here.view && here.view !== "insights" ? here.view : "messages";
   const placeholder = `Search ${inbox?.name ?? (inMail ? TITLES[view] : TITLES.messages)}`;

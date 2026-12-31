@@ -63,7 +63,7 @@ export function RelayDrawer({ open, onClose, m, inbox, destinations, log }: { op
       <div className="-mt-2 space-y-4">
         <p className="truncate font-mono text-xs text-muted-foreground">{m.inbox_name} · {m.id}</p>
         {rows.length === 0 ? (
-          <p className="rounded-[14px] border bg-card px-4 py-6 text-center text-sm text-muted-foreground">This inbox has no relays. Add one in the inbox's Relays tab.</p>
+          <p className="rounded-[14px] border bg-card px-4 py-6 text-center text-sm text-muted-foreground">This category has no relays. Add one in the category's Relays tab.</p>
         ) : (
           <>
             {chips && <p className="text-sm text-muted-foreground" aria-live="polite">{chips}</p>}

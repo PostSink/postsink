@@ -14,14 +14,14 @@ export const keys = new Hono<{ Bindings: Env }>();
 
 keys.post("/inboxes/:id/keys", async (c) => {
   const m = await getInboxById(c.env, c.req.param("id"));
-  if (!m) return err(c, 404, "not_found", "Inbox not found");
+  if (!m) return err(c, 404, "not_found", "Category not found");
   const body = (await c.req.json().catch(() => null)) as { name?: unknown; scope?: unknown } | null;
   const scope: KeyScope = body?.scope === "read" ? "read" : body?.scope === "hook" ? "hook" : "send";
   // A website form is posted to straight from visitors' browsers; only read keys make sense for it.
-  if (scope !== "read" && m.mode === "browser") return err(c, 400, "validation", "Website inboxes are posted to from the browser and don't use send keys. Create a read key instead.", "scope");
+  if (scope !== "read" && m.mode === "browser") return err(c, 400, "validation", "Website categories are posted to from the browser and don't use send keys. Create a read key instead.", "scope");
   const name = typeof body?.name === "string" && body.name.trim() ? body.name.trim() : scope === "read" ? "Read key" : scope === "hook" ? "URL key" : "API key";
   const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE mapping_id = ? AND revoked_at IS NULL").bind(m.id).first<{ n: number }>();
-  if ((count?.n ?? 0) >= 10) return err(c, 400, "too_many_keys", "Revoke an unused key first (max 10 active keys per inbox).");
+  if ((count?.n ?? 0) >= 10) return err(c, 400, "too_many_keys", "Revoke an unused key first (max 10 active keys per category).");
   const key = await createKey(c.env, m.id, name, scope);
   return c.json({ ok: true, api_key: key }, 201);
 });
@@ -29,8 +29,8 @@ keys.post("/inboxes/:id/keys", async (c) => {
 /** Signed webhooks. Set (paste) or generate a secret; a generated one is returned once, never again. */
 keys.put("/inboxes/:id/signing", async (c) => {
   const m = await getInboxById(c.env, c.req.param("id"));
-  if (!m) return err(c, 404, "not_found", "Inbox not found");
-  if (m.mode !== "server") return err(c, 400, "validation", "Signed webhooks are for inboxes that use secret keys.", "scheme");
+  if (!m) return err(c, 404, "not_found", "Category not found");
+  if (m.mode !== "server") return err(c, 400, "validation", "Signed webhooks are for categories that use secret keys.", "scheme");
   const body = (await c.req.json().catch(() => null)) as { scheme?: unknown; secret?: unknown } | null;
   const scheme = body?.scheme;
   const known = SIGNING_SCHEMES.find((s) => s === scheme);

@@ -50,7 +50,7 @@ function PlanCard({ info, onGo }: { info?: InstanceInfo; onGo: () => void }) {
         {usage.messages_limit != null ? `${num(usage.messages_used)} of ${num(usage.messages_limit)} messages` : `${num(usage.messages_used)} messages`}
         {renews ? `, until ${renews}` : " this month"}
       </p>
-      <p className="text-muted-foreground">{usage.inboxes_limit != null ? `${inboxes} of ${usage.inboxes_limit} inboxes` : `${inboxes} ${inboxes === 1 ? "inbox" : "inboxes"}`}</p>
+      <p className="text-muted-foreground">{usage.inboxes_limit != null ? `${inboxes} of ${usage.inboxes_limit} categories` : `${inboxes} ${inboxes === 1 ? "category" : "categories"}`}</p>
     </div>
   );
 }

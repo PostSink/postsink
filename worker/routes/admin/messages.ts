@@ -298,7 +298,7 @@ messages.post("/messages/:id/forward", async (c) => {
   if (!m) return err(c, 404, "not_found", "Message not found");
   if (m.trashed) return err(c, 400, "not_forwardable", "This message is in Trash. Restore it to relay it.");
   if (m.status !== "received") return err(c, 400, "not_forwardable", "Only messages in the inbox can be relayed, not spam.");
-  if (!canForward(c.env, m.inbox)) return err(c, 400, "forwarding_off", "The email relay isn't set up for this inbox. Turn it on in the inbox's Relay tab.");
+  if (!canForward(c.env, m.inbox)) return err(c, 400, "forwarding_off", "The email relay isn't set up for this category. Turn it on in the category's Relays tab.");
   const email = (await availableRelays(c.env, m.inbox, await failedEmail(c.env, m.id))).filter((p) => p.relay_id === EMAIL_RELAY);
   const [out] = await retryByHand(c.env, m, email, new URL(c.req.url).origin);
   if (!out.success) return c.json({ ok: false, error: { code: out.error_code ?? "relay_failed", message: out.error ?? "Couldn't send the message." } }, 502);
@@ -319,7 +319,7 @@ messages.post("/messages/:id/replay", async (c) => {
   if (m.status !== "received") return err(c, 400, "not_forwardable", "Only messages in the inbox can be relayed, not spam.");
   const relays = (await availableRelays(c.env, m.inbox, await failedEmail(c.env, m.id))).filter((p) => (target ? p.relay_id === target : !p.held && p.type === "webhook"));
   if (!relays.length) {
-    return target ? err(c, 404, "not_found", "Relay not found") : err(c, 400, "no_targets", "This inbox has no webhook relay switched on. Add one in the inbox's Relay tab.");
+    return target ? err(c, 404, "not_found", "Relay not found") : err(c, 400, "no_targets", "This category has no webhook relay switched on. Add one in the category's Relay tab.");
   }
   const refused = relays.some((p) => p.type === "webhook") ? await notIncluded(c, "replay") : null;
   if (refused) return refused;

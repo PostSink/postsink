@@ -105,7 +105,7 @@ function Reader({ m, log, inboxes, backLabel, onClose }: { m: MessageRecord; log
   const via = ({ api_key: "API key", url_key: "URL key", signature: "Signed webhook", dashboard: "Dashboard" } as Record<string, string>)[m.auth_via ?? ""] ?? "Website form";
   const cells: [string, React.ReactNode][] = [
     ["Received", <time className="font-mono text-[12.5px]" dateTime={new Date(m.created_at).toISOString()}>{`${new Date(m.created_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · ${clock(m.created_at)}`}</time>],
-    ["Inbox", m.inbox_name],
+    ["Category", m.inbox_name],
     ["Format", FORMAT_LABEL[format]],
     ["Received via", <span className="inline-flex items-center gap-1.5">{m.auth_via === "api_key" || m.auth_via === "url_key" || m.auth_via === "signature" ? <KeyRound className="size-3.5" /> : <Globe className="size-3.5" />}{via}</span>],
     ["Message ID", <span className="flex items-center gap-1"><span className="min-w-0 font-mono text-[12.5px] break-all">{m.id}</span><CopyButton value={m.id} label="message ID" /></span>],
@@ -165,7 +165,7 @@ function Reader({ m, log, inboxes, backLabel, onClose }: { m: MessageRecord; log
         <article className="from-right mx-auto max-w-[1120px] space-y-5 p-4 md:p-7">
           <header>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <Link to={`/mail/inbox/${m.inbox_id}`} className="inline-flex items-center gap-1.5 hover:text-foreground"><InboxDot id={m.inbox_id} />{listed?.name ?? m.inbox_name}</Link>
+              <Link to={`/mail/category/${m.inbox_id}`} className="inline-flex items-center gap-1.5 hover:text-foreground"><InboxDot id={m.inbox_id} />{listed?.name ?? m.inbox_name}</Link>
               <Badge variant="outline">{FORMAT_LABEL[format]}</Badge>
               {m.is_test && <Badge variant="outline" className="gap-1"><FlaskConical className="size-3" />test</Badge>}
             </div>
@@ -181,7 +181,7 @@ function Reader({ m, log, inboxes, backLabel, onClose }: { m: MessageRecord; log
           )}
           {spam && !trashed && (
             <Alert variant="destructive"><ShieldAlert /><AlertTitle>{SPAM_LABELS[m.error_code ?? ""] ?? "Blocked"}: kept in Spam</AlertTitle>
-              <AlertDescription>{m.error_code === "invalid_signature" && m.error_message ? `${m.error_message} ` : ""}{hint(m.error_code) ?? m.error_message ?? "This message was rejected by the inbox's spam protection."}{m.error_code === "invalid_signature" || m.error_code === "marked_spam" ? "" : " It was not relayed."}</AlertDescription></Alert>
+              <AlertDescription>{m.error_code === "invalid_signature" && m.error_message ? `${m.error_message} ` : ""}{hint(m.error_code) ?? m.error_message ?? "This message was rejected by the category's spam protection."}{m.error_code === "invalid_signature" || m.error_code === "marked_spam" ? "" : " It was not relayed."}</AlertDescription></Alert>
           )}
           {m.forward_status === "failed" && !trashed && (
             <Alert variant="destructive"><AlertTriangle /><AlertTitle className="font-mono text-xs">{m.forward_error_code ?? "forward_failed"}</AlertTitle>

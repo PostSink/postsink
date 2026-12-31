@@ -23,13 +23,13 @@ function ruleError(c: Parameters<typeof err>[0], e: unknown) {
 
 rulesRoutes.get("/inboxes/:id/rules", async (c) => {
   const inbox = await getInboxById(c.env, c.req.param("id"));
-  if (!inbox) return err(c, 404, "not_found", "Inbox not found");
+  if (!inbox) return err(c, 404, "not_found", "Category not found");
   return c.json({ ok: true, rules: await listRules(c.env, inbox.id) });
 });
 
 rulesRoutes.post("/inboxes/:id/rules", async (c) => {
   const inbox = await getInboxById(c.env, c.req.param("id"));
-  if (!inbox) return err(c, 404, "not_found", "Inbox not found");
+  if (!inbox) return err(c, 404, "not_found", "Category not found");
   const body = await c.req.json().catch(() => null);
   try {
     const input = parseRuleInput(body, await targetIds(c.env, inbox));
@@ -45,7 +45,7 @@ rulesRoutes.post("/inboxes/:id/rules", async (c) => {
 /** Runs a draft over the latest stored messages, without saving anything. Also lists the fields they have. */
 rulesRoutes.post("/inboxes/:id/rules/test", async (c) => {
   const inbox = await getInboxById(c.env, c.req.param("id"));
-  if (!inbox) return err(c, 404, "not_found", "Inbox not found");
+  if (!inbox) return err(c, 404, "not_found", "Category not found");
   const body = (await c.req.json().catch(() => null)) as { match_type?: unknown; conditions?: unknown } | null;
   const given = Array.isArray(body?.conditions) ? (body.conditions as Condition[]).slice(0, MAX_CONDITIONS) : [];
   const complete = given.every((x) => typeof x?.field === "string" && typeof x.value === "string" && !conditionProblem(x));
@@ -55,7 +55,7 @@ rulesRoutes.post("/inboxes/:id/rules/test", async (c) => {
 /** The order drop and spam / archive rules are checked in: `ids` lists a stage's rules, first one first. */
 rulesRoutes.put("/inboxes/:id/rules/order", async (c) => {
   const inbox = await getInboxById(c.env, c.req.param("id"));
-  if (!inbox) return err(c, 404, "not_found", "Inbox not found");
+  if (!inbox) return err(c, 404, "not_found", "Category not found");
   const body = (await c.req.json().catch(() => null)) as { stage?: unknown; ids?: unknown } | null;
   const stage = RULE_STAGES.find((s) => s === body?.stage);
   const ids = Array.isArray(body?.ids) ? body.ids.filter((x): x is string => typeof x === "string") : [];

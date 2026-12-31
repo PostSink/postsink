@@ -33,10 +33,10 @@ export function RelaysTab({ inbox, targets, rules, d, set }: { inbox: Inbox; tar
       <FromPanel inbox={inbox} d={d} set={set} />
       <Panel data-tour="relay-list">
         <Row className={headRow}>
-          <About heading title="Where messages are sent" className="flex-[1_1_20rem]">The relays this inbox has. Which messages go to which relay is set by relay rules, under Rules.</About>
+          <About heading title="Where messages are sent" className="flex-[1_1_20rem]">The relays this category has. Which messages go to which relay is set by relay rules, under Rules.</About>
           <Button className={settingsButton} data-tour="add-relay" onClick={() => setAdding(true)}>Add relay</Button>
         </Row>
-        {!targets.length && <Row className="text-muted-foreground">No relays yet. Messages stay in this inbox.</Row>}
+        {!targets.length && <Row className="text-muted-foreground">No relays yet. Messages stay in this category.</Row>}
         {targets.map((t, i) => <TargetRow key={t.id} first={i === 0} inbox={inbox} target={t} named={rules.filter((r) => (r.action.type === "route_to" || r.action.type === "suppress") && r.action.target_ids.includes(t.id)).length} off={turnedOff(t)} />)}
       </Panel>
       <p className="text-[13px] text-muted-foreground">Dropped, spam and archived messages are never relayed. A failed relay is retried at once, after 5 minutes and after 30 more.</p>

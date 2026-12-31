@@ -19,17 +19,23 @@ function Splash() {
   return <div className="grid min-h-svh place-items-center"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
 }
 
-/** First run: go straight to creating an inbox. Nothing else is needed (Cloudflare and email copies are optional extras). */
+/** Addresses from when each category was an inbox of its own (`/inboxes/…`, `/mail/inbox/…`) go to the same place now. */
+function Renamed() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={pathname.replace(/^\/inboxes\//, "/categories/").replace(/^\/mail\/inbox\//, "/mail/category/") + search} replace />;
+}
+
+/** First run: go straight to creating a category. Nothing else is needed (Cloudflare and email copies are optional extras). */
 function FirstRunGate({ children }: { children: React.ReactNode }) {
   const { data, isLoading, isFetching } = useInboxes();
   const { pathname } = useLocation();
-  // An account that can only be looked at can't make one. Only asked when it matters: with no inbox there is nothing else to wait for.
+  // An account that can only be looked at can't make one. Only asked when it matters: with no category there is nothing else to wait for.
   const none = data?.inboxes.length === 0;
   const instance = useInstance({ enabled: none });
-  // An empty list that is still being refreshed may just be a cached copy from before the first inbox was made.
+  // An empty list that is still being refreshed may just be a cached copy from before the first category was made.
   if (isLoading || (isFetching && data?.inboxes.length === 0)) return <Splash />;
   if (none && instance.isPending) return <Splash />;
-  if (none && pathname === "/mail" && !instance.data?.instance.read_only) return <Navigate to="/inboxes/new?first=1" replace />;
+  if (none && pathname === "/mail" && !instance.data?.instance.read_only) return <Navigate to="/categories/new?first=1" replace />;
   return <>{children}</>;
 }
 
@@ -54,13 +60,15 @@ export default function App() {
         {/* Old links: Cloudflare setup now lives in Account settings. */}
         <Route path="/connect" element={<Navigate to="/settings?tab=cloudflare" replace />} />
         <Route path="/forwarding" element={<Navigate to="/settings?tab=cloudflare" replace />} />
-        <Route path="/inboxes/new" element={<InboxWizard />} />
+        <Route path="/categories/new" element={<InboxWizard />} />
+        <Route path="/inboxes/*" element={<Renamed />} />
         <Route element={<AppShell />}>
           <Route path="/" element={<Navigate to="/mail" replace />} />
           <Route path="/mail" element={mail} />
-          <Route path="/mail/inbox/:inboxId" element={mail} />
-          {["starred", "archived", "spam", "trash", "failed"].flatMap((view) => [`/mail/${view}`, `/mail/inbox/:inboxId/${view}`]).map((path) => <Route key={path} path={path} element={mail} />)}
-          <Route path="/inboxes/:id" element={<InboxSettings />} />
+          <Route path="/mail/category/:inboxId" element={mail} />
+          {["starred", "archived", "spam", "trash", "failed"].flatMap((view) => [`/mail/${view}`, `/mail/category/:inboxId/${view}`]).map((path) => <Route key={path} path={path} element={mail} />)}
+          <Route path="/mail/inbox/*" element={<Renamed />} />
+          <Route path="/categories/:id" element={<InboxSettings />} />
           <Route path="/insights/:inboxId?" element={<Insights />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />

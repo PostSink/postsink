@@ -287,7 +287,7 @@ function InboxStrip({ inbox }: { inbox: InboxWithStats }) {
       {inbox.status === "paused" && <Badge variant="outline" className="gap-1"><Pause className="size-3" />Paused</Badge>}
       <span className="inline-flex items-center gap-1"><Forward className="size-3" />{to.length ? `Emailed to ${to.length === 1 ? to[0] : `${to.length} addresses`}` : "Messages stay here (no email copies)"}</span>
       {inbox.stats.destinations > 0 && <span className="inline-flex items-center gap-1"><BellRing className="size-3" />Also relayed to {inbox.stats.destinations} {inbox.stats.destinations === 1 ? "other place" : "other places"}</span>}
-      {inbox.stats.destination_failed > 0 && <Link to={`/inboxes/${inbox.id}?tab=relays`} className="inline-flex items-center gap-1 text-destructive hover:underline"><AlertTriangle className="size-3" />{inbox.stats.destination_failed} {inbox.stats.destination_failed === 1 ? "relay is" : "relays are"} failing</Link>}
+      {inbox.stats.destination_failed > 0 && <Link to={`/categories/${inbox.id}?tab=relays`} className="inline-flex items-center gap-1 text-destructive hover:underline"><AlertTriangle className="size-3" />{inbox.stats.destination_failed} {inbox.stats.destination_failed === 1 ? "relay is" : "relays are"} failing</Link>}
       {inbox.stats.forward_failed > 0 && <Link to={pathFor("failed", inbox.id)} className="inline-flex items-center gap-1 text-destructive hover:underline"><AlertTriangle className="size-3" />{inbox.stats.forward_failed} copy failed</Link>}
     </div>
   );
@@ -301,15 +301,15 @@ function EmptyState({ folder, inbox, searching, noInboxes }: { folder: Folder; i
   let title = "Nothing here yet";
   let text = "";
   if (searching) { title = "No matches"; text = "Try a different search or tab."; }
-  else if (noInboxes && !readOnly) { title = "Create your first inbox"; text = "An inbox gives you an address your contact form can post to. Messages show up here."; }
+  else if (noInboxes && !readOnly) { title = "Create your first category"; text = "A category gives you an address your contact form or webhook can post to. Its messages show up here, in your one inbox."; }
   else if (folder === "spam") { title = "No spam"; text = "Messages caught by spam protection land here, never in your inbox."; }
   else if (folder === "starred") { title = "No starred messages"; text = "Star a message to find it again quickly."; }
   else if (folder === "failed") { title = "Nothing failed"; text = "Messages whose email copy or webhook did not go through show up here."; }
   else if (folder === "archived") { title = "Nothing archived"; text = "Archive a message to move it out of the inbox without deleting it."; }
   else if (folder === "trash") { title = "Trash is empty"; text = "Deleted messages wait here for 30 days, then are deleted for good."; }
-  else if (inbox && neverUsed(inbox) && !readOnly) { title = "No messages in this inbox"; text = "Please connect it to something."; }
-  else if (inbox) { title = "No messages in this inbox"; text = readOnly ? "" : "New ones show up here."; }
-  else { text = "Messages from all your inboxes show up here."; }
+  else if (inbox && neverUsed(inbox) && !readOnly) { title = "No messages in this category"; text = "Please connect it to something."; }
+  else if (inbox) { title = "No messages in this category"; text = readOnly ? "" : "New ones show up here."; }
+  else { text = "Messages from all your categories show up here."; }
   const connect = !!inbox && !searching && folder === "inbox" && neverUsed(inbox) && !readOnly;
   return (
     <>
@@ -317,8 +317,8 @@ function EmptyState({ folder, inbox, searching, noInboxes }: { folder: Folder; i
       <InboxIcon className="size-9 text-muted-foreground/50" />
       <p className="font-semibold">{title}</p>
       <p className="max-w-xs text-sm text-muted-foreground">{text}</p>
-      {noInboxes && <Button asChild size="sm" className="mt-2"><Link to="/inboxes/new">New inbox</Link></Button>}
-      {inbox && !searching && folder === "inbox" && !connect && <Button asChild size="sm" variant="outline" className="mt-2"><Link to={`/inboxes/${inbox.id}`}>Open inbox settings</Link></Button>}
+      {noInboxes && <Button asChild size="sm" className="mt-2"><Link to="/categories/new">New category</Link></Button>}
+      {inbox && !searching && folder === "inbox" && !connect && <Button asChild size="sm" variant="outline" className="mt-2"><Link to={`/categories/${inbox.id}`}>Open category settings</Link></Button>}
     </div>
     {/* With room beside the list, the steps are there instead (see the reader). */}
     {connect && <div className="border-t px-4 pt-5 pb-10 md:hidden"><ConnectSteps inbox={inbox} /></div>}

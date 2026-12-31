@@ -1,13 +1,11 @@
 import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { AlertTriangle, Archive, BarChart3, ChevronsUpDown, Inbox, PanelLeftClose, PanelLeftOpen, Plus, ShieldAlert, SlidersHorizontal, Star, Trash2, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Archive, BarChart3, Inbox, PanelLeftClose, PanelLeftOpen, Plus, ShieldAlert, SlidersHorizontal, Star, Trash2, X, type LucideIcon } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BrandLogo } from "@/components/brand-mark";
-import { InboxDot, inboxHue } from "@/components/inbox-dot";
+import { InboxDot } from "@/components/inbox-dot";
 import { countLabel, useInboxes } from "@/lib/api";
-import { kindMeta } from "@/lib/kinds";
 import { pathFor, readPath, type View } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 import type { InboxWithStats } from "@shared/types";
@@ -23,49 +21,47 @@ const ROW = "relative h-11 gap-3 rounded-[10px] px-[13px] transition-[translate,
 
 const label = (rail: boolean) => cn("min-w-0 flex-1 truncate transition-opacity duration-250", rail && "opacity-0");
 
-const INBOX_KEY = "postsink.inbox";
-const recalledInbox = () => { try { return sessionStorage.getItem(INBOX_KEY) ?? undefined; } catch { return undefined; } };
-const rememberInbox = (id?: string) => { try { if (id) sessionStorage.setItem(INBOX_KEY, id); else sessionStorage.removeItem(INBOX_KEY); } catch { /* storage unavailable: the choice just isn't kept */ } };
+const CATEGORY_KEY = "postsink.inbox";
+const recalledCategory = () => { try { return sessionStorage.getItem(CATEGORY_KEY) ?? undefined; } catch { return undefined; } };
+const rememberCategory = (id?: string) => { try { if (id) sessionStorage.setItem(CATEGORY_KEY, id); else sessionStorage.removeItem(CATEGORY_KEY); } catch { /* storage unavailable: the choice just isn't kept */ } };
 
-/** The inbox whose messages everything below is about, or all of them. */
-function Switcher({ inboxes, inbox, rail, onPick }: { inboxes: InboxWithStats[]; inbox?: InboxWithStats; rail: boolean; onPick: (id?: string) => void }) {
-  const { isMobile } = useSidebar();
-  const name = inbox?.name ?? "All inboxes";
-  const sub = inbox ? `${kindMeta(inbox.kind).title}${inbox.status === "paused" ? " · paused" : " inbox"}` : `${inboxes.length} ${inboxes.length === 1 ? "inbox" : "inboxes"}`;
-  const choice = (picked: boolean) => cn("h-11 cursor-pointer gap-2.5 rounded-[9px] px-2.5", picked && "bg-muted font-semibold");
+/**
+ * The categories of the one inbox, the way labels are listed in a mail client: a dot, a name and how many are unread. Picking
+ * one narrows whatever folder is open to it; picking it again goes back to every category.
+ */
+function Categories({ categories, current, rail, onPick }: { categories: InboxWithStats[]; current?: InboxWithStats; rail: boolean; onPick: (id?: string) => void }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" data-tour="inbox-switcher" aria-label={`Switch inbox, now ${name}`} className={cn("flex w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border bg-card text-left outline-none transition-[padding,min-height] focus-visible:ring-3 focus-visible:ring-ring/50", rail ? "min-h-11 p-[3px]" : "min-h-[58px] px-2.5 py-2")}>
-          <span className={cn("grid size-9 shrink-0 place-items-center rounded-[10px] font-semibold transition-colors duration-350", !inbox && "bg-primary text-primary-foreground")} style={inbox ? { background: `oklch(0.86 0.08 ${inboxHue(inbox.id)})`, color: "oklch(0.22 0.04 60)" } : undefined}>
-            {(inbox?.name ?? BRAND).slice(0, 1).toUpperCase()}
-          </span>
-          <span className={cn("flex min-w-0 flex-1 flex-col transition-opacity duration-250", rail && "opacity-0")}>
-            <span className="truncate font-semibold">{name}</span>
-            <span className="truncate text-xs text-muted-foreground">{sub}</span>
-          </span>
-          <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side={rail && !isMobile ? "right" : "bottom"} className="flex max-h-(--radix-dropdown-menu-content-available-height) w-56 min-w-56 flex-col rounded-[14px] p-1.5">
-        {/* New inbox first, so it stays in reach however many inboxes there are: only the list below it scrolls. */}
-        <DropdownMenuItem asChild className="h-11 cursor-pointer gap-2.5 rounded-[9px] px-2.5 font-semibold text-primary focus:text-primary">
-          <Link to="/inboxes/new"><Plus className="text-primary" /> New inbox</Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <div className="max-h-72 overflow-y-auto">
-          <DropdownMenuItem className={choice(!inbox)} onSelect={() => onPick()}>
-            <span className="size-2.5 shrink-0 rounded-full bg-foreground" /><span className="flex-1 truncate">All inboxes</span>
-          </DropdownMenuItem>
-          {inboxes.map((i) => (
-            <DropdownMenuItem key={i.id} className={choice(i.id === inbox?.id)} onSelect={() => onPick(i.id)}>
-              <InboxDot id={i.id} paused={i.status === "paused"} /><span className="flex-1 truncate">{i.name}</span>
-              {i.stats.unread > 0 && <span className="text-xs text-muted-foreground tabular-nums">{countLabel(i.stats.unread)}</span>}
-            </DropdownMenuItem>
-          ))}
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <nav aria-label="Categories" data-tour="inbox-switcher" className="mt-1">
+      <div className={cn("flex h-9 items-center gap-1 pl-[13px] transition-opacity duration-250", rail && "pointer-events-none opacity-0")}>
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">Categories</span>
+        <Button asChild variant="ghost" size="icon" className="size-8 rounded-[9px] text-muted-foreground" tabIndex={rail ? -1 : undefined}>
+          <Link to="/categories/new" aria-label="New category" title="New category"><Plus /></Link>
+        </Button>
+      </div>
+      <SidebarMenu className="gap-0.5">
+        {categories.map((c) => {
+          const picked = c.id === current?.id;
+          const n = c.stats.unread;
+          return (
+            <SidebarMenuItem key={c.id}>
+              <SidebarMenuButton tooltip={c.name} aria-pressed={picked} aria-label={n ? `${c.name}, ${n} unread` : c.name} onClick={() => onPick(picked ? undefined : c.id)}
+                className={cn(ROW, "h-10 group-data-[collapsible=icon]:size-10!", picked && "bg-sidebar-accent font-semibold")}>
+                <span className="grid size-4 shrink-0 place-items-center"><InboxDot id={c.id} paused={c.status === "paused"} /></span>
+                <span className={label(rail)}>{c.name}</span>
+                {n > 0 && <span className={cn("tabular-nums text-muted-foreground", rail ? "absolute top-0.5 right-1 text-[10px]" : "text-xs")}>{countLabel(n)}</span>}
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        })}
+        {categories.length === 0 && (
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild tooltip="New category" className={cn(ROW, "h-10 text-muted-foreground")}>
+              <Link to="/categories/new"><Plus /><span className={label(rail)}>Add your first category</span></Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        )}
+      </SidebarMenu>
+    </nav>
   );
 }
 
@@ -83,10 +79,10 @@ export function AppSidebar() {
 
   const inboxes = data?.inboxes ?? [];
   const here = readPath(pathname);
-  // Settings and other pages that aren't about one inbox keep the one last chosen, instead of falling back to all of them.
-  const scoped = here.view !== null || pathname.startsWith("/inboxes/");
-  useEffect(() => { if (scoped) rememberInbox(here.inbox); }, [scoped, here.inbox]);
-  const inbox = inboxes.find((i) => i.id === (scoped ? here.inbox : recalledInbox()));
+  // Settings and other pages that aren't about one category keep the one last chosen, instead of falling back to all of them.
+  const scoped = here.view !== null || pathname.startsWith("/categories/");
+  useEffect(() => { if (scoped) rememberCategory(here.inbox); }, [scoped, here.inbox]);
+  const inbox = inboxes.find((i) => i.id === (scoped ? here.inbox : recalledCategory()));
   const sum = (of: (i: InboxWithStats) => number) => (inbox ? [inbox] : inboxes).reduce((n, i) => n + of(i), 0);
   const counts: Partial<Record<View, number>> = { messages: sum((i) => i.stats.unread), spam: sum((i) => i.stats.spam), failed: sum((i) => i.stats.relay_failed ?? 0) };
   const at = NAV.findIndex(([view]) => view === here.view);
@@ -94,7 +90,7 @@ export function AppSidebar() {
   const pick = (id?: string) => {
     setOpenMobile(false);
     if (here.view) navigate(pathFor(here.view, id));
-    else if (pathname.startsWith("/inboxes/")) navigate(id ? `/inboxes/${id}` : "/mail");
+    else if (pathname.startsWith("/categories/")) navigate(id ? `/categories/${id}` : "/mail");
     else navigate(pathFor("messages", id));
   };
 
@@ -108,7 +104,6 @@ export function AppSidebar() {
               {isMobile ? <X /> : rail ? <PanelLeftOpen /> : <PanelLeftClose />}
             </Button>
           </div>
-          <Switcher inboxes={inboxes} inbox={inbox} rail={rail} onPick={pick} />
         </SidebarHeader>
 
         <SidebarContent className="px-3">
@@ -132,13 +127,15 @@ export function AppSidebar() {
             </SidebarMenu>
           </nav>
 
+          <div className="mx-1 my-2 h-px bg-sidebar-border" />
+          <Categories categories={inboxes} current={inbox} rail={rail} onPick={pick} />
+
           <div className={cn("grid transition-[grid-template-rows,opacity,visibility] duration-350 ease-fluid", inbox ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr] opacity-0")}>
             <div className="min-h-0 overflow-hidden">
-              <div className="mx-1 my-2 h-px bg-sidebar-border" />
-              <SidebarMenu>
+              <SidebarMenu className="mt-0.5">
                 <SidebarMenuItem>
-                  <SidebarMenuButton asChild tooltip="Inbox settings" data-tour="inbox-settings-link" className={cn(ROW, pathname.startsWith("/inboxes/") && "bg-sidebar-accent font-semibold")}>
-                    <Link to={inbox ? `/inboxes/${inbox.id}` : "/mail"}><SlidersHorizontal /><span className={label(rail)}>Inbox settings</span></Link>
+                  <SidebarMenuButton asChild tooltip="Category settings" data-tour="inbox-settings-link" className={cn(ROW, pathname.startsWith("/categories/") && "bg-sidebar-accent font-semibold")}>
+                    <Link to={inbox ? `/categories/${inbox.id}` : "/mail"}><SlidersHorizontal /><span className={label(rail)}>{inbox ? `${inbox.name} settings` : "Category settings"}</span></Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>

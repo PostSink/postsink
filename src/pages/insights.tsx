@@ -14,7 +14,7 @@ export default function Insights() {
   return (
     <>
       <PageHeader
-        title={`Insights · ${inbox?.name ?? "All inboxes"}`}
+        title={`Insights · ${inbox?.name ?? "All categories"}`}
         description="How much came in, what was blocked, and how every relay did. Times are UTC."
         actions={<Segmented label="Time range" value={range} onChange={setRange} options={RANGES} />}
       />
