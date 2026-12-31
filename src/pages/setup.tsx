@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Loader2 } from "lucide-react";
+import { RiKeyLine } from "@remixicon/react";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -33,16 +34,14 @@ export default function Setup() {
   const bad = (f: string) => error?.field === f;
 
   return (
-    <div className="relative grid min-h-svh place-items-center p-4">
-      <div className="absolute right-4 top-4"><ThemeToggle /></div>
-      <Card className="w-full max-w-md">
-        <form onSubmit={submit}>
+    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
+      <div className="absolute top-4 right-4"><ThemeToggle /></div>
+      <div className="w-full max-w-sm"><Card>
           <CardHeader>
-            <div className="mb-2 flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground"><KeyRound className="size-5" /></div>
             <CardTitle>Set up your dashboard</CardTitle>
             <CardDescription>Choose the password you'll use to sign in. Do it now: until a password is set, the first person to open this page chooses it.</CardDescription>
           </CardHeader>
-          <CardContent className="mt-4">
+          <CardContent><form onSubmit={submit}>
             <FieldGroup>
               <Field data-invalid={bad("password")}>
                 <FieldLabel htmlFor="password">New password</FieldLabel>
@@ -56,13 +55,10 @@ export default function Setup() {
               </Field>
               {error && !error.field ? <FieldError>{error.message}</FieldError> : null}
               {ignored ? <FieldError>Your ADMIN_PASSWORD secret is shorter than 12 characters or looks like a placeholder, so it isn't used.</FieldError> : null}
+              <Field><Button type="submit" disabled={busy || !password || !confirm}>{busy ? <Spinner /> : <RiKeyLine />} Set password and continue</Button></Field>
             </FieldGroup>
-          </CardContent>
-          <CardFooter className="mt-4">
-            <Button type="submit" className="w-full" disabled={busy || !password || !confirm}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Set password and continue</Button>
-          </CardFooter>
-        </form>
-      </Card>
+          </form></CardContent>
+      </Card></div>
     </div>
   );
 }

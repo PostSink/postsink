@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Check, Lock, X } from "lucide-react";
+import { RiCheckLine, RiCloseLine, RiLockLine } from "@remixicon/react";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -52,7 +52,7 @@ export function OnboardingShell({ title, tagline, steps, current, exit, note, fo
           <Rail steps={steps} current={current} />
         </div>
         {note && (
-          <p className="relative flex items-start gap-2 text-xs text-muted-foreground"><Lock className="mt-0.5 size-3.5 shrink-0" />{note}</p>
+          <p className="relative flex items-start gap-2 text-xs text-muted-foreground"><RiLockLine className="mt-0.5 size-3.5 shrink-0" />{note}</p>
         )}
       </aside>
 
@@ -64,7 +64,7 @@ export function OnboardingShell({ title, tagline, steps, current, exit, note, fo
             <ThemeToggle />
             {exit && (
               <button type="button" onClick={exit.onClick} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                {exit.label}<X className="size-3.5" />
+                {exit.label}<RiCloseLine className="size-3.5" />
               </button>
             )}
           </div>
@@ -134,7 +134,7 @@ function Rail({ steps, current }: { steps: readonly OnboardingStep[]; current: n
                 !done && !active && "bg-background text-muted-foreground",
               )}
             >
-              {done ? <Check key="tick" className="size-4 animate-in zoom-in-50 duration-300" /> : i + 1}
+              {done ? <RiCheckLine key="tick" className="size-4 animate-in zoom-in-50 duration-300" /> : i + 1}
             </span>
             <span className="min-w-0 pt-0.5">
               <span className={cn("block text-sm font-medium transition-colors", !done && !active && "text-muted-foreground")}>{s.title}</span>

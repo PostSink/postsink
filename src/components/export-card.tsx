@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { About, choiceTile, Panel, Row, settingsButton, settingsField } from "@/components/settings-panel";
+import { About, CheckField, Choices, Labelled, Panel, Row } from "@/components/settings-panel";
 import { useBox, useInboxes } from "@/lib/api";
 import { useUiExtension } from "@/lib/extension";
 import { exportMessages, inboxSummary, type ExportFormat } from "@/lib/export";
-import { cn } from "@/lib/utils";
 import type { Category } from "@shared/sources";
 
 /**
@@ -49,15 +48,15 @@ export function ExportRow({ refused }: { refused?: string }) {
   const x = useExport();
   const off = !!refused || x.busy;
   return (
-    <Row>
-      <About title="Export" className="flex-[1_1_18rem]">
-        {refused ?? x.counted ?? "Every post in this inbox. No keys or secrets in the file."}
-        {!refused && <label className="mt-1.5 flex items-center gap-2"><Checkbox checked={x.spam} onCheckedChange={(v) => x.setSpam(v === true)} disabled={off} /> Include spam</label>}
-      </About>
-      <div className="flex gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
-        {(["csv", "json"] as const).map((format) => <Button key={format} type="button" variant="outline" className={settingsButton} disabled={off} onClick={() => x.run(undefined, format)}>Export {format.toUpperCase()}</Button>)}
-      </div>
-    </Row>
+    <>
+      <Row>
+        <About title="Export">{refused ?? x.counted ?? "Every post in this inbox. No keys or secrets in the file."}</About>
+        <div className="flex flex-wrap gap-2">
+          {(["csv", "json"] as const).map((format) => <Button key={format} type="button" variant="outline" disabled={off} onClick={() => x.run(undefined, format)}>Export {format.toUpperCase()}</Button>)}
+        </div>
+      </Row>
+      {!refused && <CheckField title="Include spam in the export" checked={x.spam} onChange={x.setSpam} disabled={off} />}
+    </>
   );
 }
 
@@ -73,47 +72,31 @@ export function ExportPanel({ refused }: { refused?: string }) {
   return (
     <>
       {refused && (
-        <Panel className="border-2 border-primary bg-tint">
+        <Panel>
           <Row>
-            <About heading title={refused.replace(/\.$/, "")}>Your posts stay here either way.</About>
-            {hasPlan && <Button asChild className={settingsButton}><Link to="/settings?tab=plan" replace>See plan and billing</Link></Button>}
+            <About title={refused.replace(/\.$/, "")}>Your posts stay here either way.</About>
+            {hasPlan && <Button asChild><Link to="/settings?tab=plan" replace>See plan and billing</Link></Button>}
           </Row>
         </Panel>
       )}
       <Panel>
-        <fieldset disabled={off} className={cn("min-w-0 divide-y", refused && "opacity-50 [&_:disabled]:opacity-100")}>
-          <Row>
-            <label htmlFor="export-which" className="font-medium">Which posts</label>
-            <Select value={which} onValueChange={(v) => { setWhich(v); x.forget(); }} disabled={off}>
-              <SelectTrigger id="export-which" className={cn(settingsField, "min-w-60 max-md:h-10! max-sm:w-full")}><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Everything</SelectItem>
-                {x.categories.map((i) => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Row>
-          <Row className="items-stretch">
-            {FORMATS.map(([id, name, text]) => (
-              <button key={id} type="button" aria-pressed={x.format === id} onClick={() => { x.setFormat(id); x.forget(); }} className={cn(choiceTile(x.format === id), "flex-[1_1_15rem] px-3 py-2.5")}>
-                <span className="block font-medium">{name}</span>
-                <span className="text-xs text-muted-foreground">{text}</span>
-              </button>
-            ))}
-          </Row>
-          <Row>
-            <label className="flex min-h-8 max-md:min-h-11 items-center gap-2.5"><Checkbox checked={x.spam} onCheckedChange={(v) => x.setSpam(v === true)} disabled={off} /> Include posts blocked as spam</label>
-            <Button className={cn(settingsButton, "max-sm:w-full")} disabled={off} onClick={() => x.run(chosen)}>
-              {x.busy && <Loader2 className="animate-spin" />}{x.busy ? "Preparing…" : `Download ${x.format.toUpperCase()}`}
-            </Button>
-          </Row>
-          {(x.counted || x.downloaded) && (
-            <Row className={cn("rise", x.downloaded ? "font-semibold text-ok" : "text-muted-foreground")}>
-              <span role="status">{x.counted ?? `Downloaded ${x.downloaded}`}</span>
-            </Row>
-          )}
-        </fieldset>
+        <Field>
+          <FieldLabel htmlFor="export-which">Which posts</FieldLabel>
+          <Select value={which} onValueChange={(v) => { setWhich(v); x.forget(); }} disabled={off}>
+            <SelectTrigger id="export-which"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Everything</SelectItem>
+              {x.categories.map((i) => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Labelled group label="Format"><Choices label="Format" value={x.format} onChange={(id) => { x.setFormat(id); x.forget(); }} options={FORMATS.map(([value, title, text]) => ({ value, title, text, disabled: off }))} /></Labelled>
+        <CheckField title="Include posts blocked as spam" checked={x.spam} onChange={x.setSpam} disabled={off} />
+        <Field>
+          <Button disabled={off} onClick={() => x.run(chosen)}>{x.busy && <Spinner />}{x.busy ? "Preparing…" : `Download ${x.format.toUpperCase()}`}</Button>
+          <FieldDescription role="status">{x.counted ?? (x.downloaded ? `Downloaded ${x.downloaded}` : "The file has your posts and their fields. It never has keys, tokens, secrets or the addresses people post to, so it's safe to pass on.")}</FieldDescription>
+        </Field>
       </Panel>
-      <p className="text-xs text-muted-foreground">The file has your posts and their fields. It never has keys, tokens, secrets or the addresses people post to, so it's safe to pass on.</p>
     </>
   );
 }

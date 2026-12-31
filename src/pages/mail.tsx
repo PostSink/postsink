@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, CheckCheck, Inbox as InboxIcon, ListChecks, Loader2, Mail, MailOpen, MoreHorizontal, Pause, RefreshCw, RotateCcw, RotateCw, ShieldAlert, ShieldCheck, Tag, Trash2, X } from "lucide-react";
+import { RiArchiveLine, RiArrowGoBackLine, RiCheckDoubleLine, RiCloseLine, RiDeleteBinLine, RiInboxLine, RiInboxUnarchiveLine, RiListCheck2, RiMailLine, RiMailOpenLine, RiMoreLine, RiPauseLine, RiPriceTag3Line, RiRefreshLine, RiRestartLine, RiShieldCheckLine, RiSpamLine } from "@remixicon/react";
 import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { ItemGroup } from "@/components/ui/item";
+import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MAIL_TITLES } from "@/components/app-sidebar";
 import { CategorizeMenu, PickedPane, SimilarDrawer } from "@/components/categorize";
-import { CategoryDot } from "@/components/category";
 import { MessageRow, MessageSkeletons } from "@/components/message-row";
 import { IconAction, MessageReader } from "@/components/message-reader";
-import { Segmented } from "@/components/segmented";
 import { Welcome } from "@/components/welcome";
 import { useGuide } from "@/components/tour";
-import { useLeaving } from "@/hooks/use-leaving";
 import { api, countLabel, MAIL_KEYS, useApiMutation, useBox, useInboxes, useInstance, useMessages, type Folder } from "@/lib/api";
 import { pathFor, readPath, settingsPath } from "@/lib/scope";
 import { cn } from "@/lib/utils";
@@ -85,10 +88,6 @@ export default function MailPage() {
   const fresh = !!box?.inbox && !box.sources.length && !!inboxes && inboxes.every((i) => i.stats.last_at === null && i.stats.spam === 0);
   // The tour's first guide, once there is something to show it on.
   useGuide("main", !!box && !fresh && !welcoming && !list.isLoading);
-  // The last list stays up until the next one is in, then turns into it.
-  const shown = useLeaving(messages);
-  const settled = useRef(false);
-  useEffect(() => { if (messages.length) settled.current = true; }, [messages]);
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [filters]);
 
@@ -195,62 +194,61 @@ export default function MailPage() {
   if (box?.inbox && (fresh || welcoming) && !readOnly && view === "messages" && !category) return <Welcome inbox={box.inbox} onAdding={setWelcoming} />;
 
   return (
-    <div className="grid h-full min-h-0 md:grid-cols-[minmax(280px,368px)_1fr]">
+    <div className="grid h-full min-h-0 md:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
       {/* ---- list ---- */}
-      <section className={cn("flex min-h-0 flex-col border-r bg-card", selected && "hidden md:flex")} aria-label="Posts" data-tour="messages-list">
-        <div className="shrink-0 border-b">
+      <section className={cn("flex min-h-0 flex-col md:border-r", selected && "hidden md:flex")} aria-label="Posts" data-tour="messages-list">
+        <div className="flex shrink-0 flex-col gap-3.5 border-b p-4">
           {picking ? (
-            <div role="toolbar" aria-label="Selected posts" className="flex h-12 items-center gap-0.5 pr-2 pl-2.5">
-              <IconAction label="Clear selection" onClick={clear}><X /></IconAction>
-              <span className="min-w-0 flex-1 truncate pl-1 font-semibold">{picked.size > 0 ? `${picked.size} selected` : "Select posts"}</span>
-              {canFile && <CategorizeMenu picked={chosen} onSimilar={() => setSimilar(chosen)}><Button variant="ghost" size="sm" disabled={idle} className="max-md:h-11" data-tour="categorize"><Tag />Categorize</Button></CategorizeMenu>}
-              {folder === "failed" && <IconAction label="Retry" disabled={idle} onClick={() => void retryPicked()}>{retrying ? <Loader2 className="animate-spin" /> : <RotateCw />}</IconAction>}
-              {folder === "trash" && <IconAction label="Restore" disabled={idle} onClick={() => void runBulk("restore")}><RotateCcw /></IconAction>}
-              {live && folder !== "archived" && <IconAction label="Archive" disabled={idle} onClick={() => void runBulk("archive")}><Archive /></IconAction>}
-              {folder === "archived" && <IconAction label="Move to All Posts" disabled={idle} onClick={() => void runBulk("unarchive")}><ArchiveRestore /></IconAction>}
-              {folder === "spam" && <IconAction label="Not spam" disabled={idle} onClick={() => void runBulk("not_spam")}><ShieldCheck /></IconAction>}
+            <div role="toolbar" aria-label="Selected posts" className="flex items-center gap-1">
+              <IconAction label="Clear selection" onClick={clear}><RiCloseLine /></IconAction>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium">{picked.size > 0 ? `${picked.size} selected` : "Select posts"}</span>
+              {canFile && <CategorizeMenu picked={chosen} onSimilar={() => setSimilar(chosen)}><Button variant="ghost" size="sm" disabled={idle} data-tour="categorize"><RiPriceTag3Line />Categorize</Button></CategorizeMenu>}
+              {folder === "failed" && <IconAction label="Retry" disabled={idle} onClick={() => void retryPicked()}>{retrying ? <Spinner /> : <RiRestartLine />}</IconAction>}
+              {folder === "trash" && <IconAction label="Restore" disabled={idle} onClick={() => void runBulk("restore")}><RiArrowGoBackLine /></IconAction>}
+              {live && folder !== "archived" && <IconAction label="Archive" disabled={idle} onClick={() => void runBulk("archive")}><RiArchiveLine /></IconAction>}
+              {folder === "archived" && <IconAction label="Move to All Posts" disabled={idle} onClick={() => void runBulk("unarchive")}><RiInboxUnarchiveLine /></IconAction>}
+              {folder === "spam" && <IconAction label="Not spam" disabled={idle} onClick={() => void runBulk("not_spam")}><RiShieldCheckLine /></IconAction>}
               {folder === "trash"
-                ? <IconAction label="Delete forever" disabled={idle} onClick={() => setConfirmBulk(true)}><Trash2 /></IconAction>
-                : <IconAction label="Move to Trash" disabled={idle} onClick={() => void runBulk("trash")}><Trash2 /></IconAction>}
+                ? <IconAction label="Delete forever" disabled={idle} onClick={() => setConfirmBulk(true)}><RiDeleteBinLine /></IconAction>
+                : <IconAction label="Move to Trash" disabled={idle} onClick={() => void runBulk("trash")}><RiDeleteBinLine /></IconAction>}
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="max-md:size-11" aria-label="More" title="More"><MoreHorizontal /></Button></DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuItem onSelect={selectAll}><ListChecks />Select all loaded</DropdownMenuItem>
-                  {live && <DropdownMenuItem disabled={idle} onSelect={() => void runBulk("read")}><MailOpen />Mark as read</DropdownMenuItem>}
-                  {live && <DropdownMenuItem disabled={idle} onSelect={() => void runBulk("unread")}><Mail />Mark as unread</DropdownMenuItem>}
-                  {live && <DropdownMenuItem disabled={idle} onSelect={() => void runBulk("spam")}><ShieldAlert />Mark as spam</DropdownMenuItem>}
+                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More" title="More"><RiMoreLine /></Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-fit">
+                  <DropdownMenuItem onSelect={selectAll}><RiListCheck2 />Select all loaded</DropdownMenuItem>
+                  {live && <DropdownMenuItem disabled={idle} onSelect={() => void runBulk("read")}><RiMailOpenLine />Mark as read</DropdownMenuItem>}
+                  {live && <DropdownMenuItem disabled={idle} onSelect={() => void runBulk("unread")}><RiMailLine />Mark as unread</DropdownMenuItem>}
+                  {live && <DropdownMenuItem disabled={idle} onSelect={() => void runBulk("spam")}><RiSpamLine />Mark as spam</DropdownMenuItem>}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
           ) : (
-            <div className="flex h-12 items-center gap-0.5 pr-2 pl-3.5">
-              <h1 key={`${categoryId}-${view}`} className="from-right flex min-w-0 flex-1 items-center gap-2 text-[15px] font-semibold">
-                {category && <CategoryDot color={category.color} />}
-                <span className="truncate">{title}</span>
-                {tabbed && unreadTotal > 0 && <span className="shrink-0 text-xs font-normal text-muted-foreground">{countLabel(unreadTotal)} unread</span>}
-              </h1>
-              <IconAction label="Select posts" onClick={() => setSelecting(true)}><ListChecks /></IconAction>
-              {tabbed && <IconAction label="Mark all as read" disabled={markAll.isPending || unreadTotal === 0} onClick={async () => { try { await markAll.mutateAsync(undefined as never); toast.success("All marked as read"); } catch (e) { toast.error((e as Error).message); } }}><CheckCheck /></IconAction>}
-              <IconAction label="Refresh" onClick={() => list.refetch()}><RefreshCw className={cn(list.isFetching && "animate-spin")} /></IconAction>
+            <div className="flex items-center gap-1">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <h1 className="truncate font-heading text-base font-medium">{title}</h1>
+                {tabbed && unreadTotal > 0 && <Badge variant="secondary">{countLabel(unreadTotal)} unread</Badge>}
+              </div>
+              <IconAction label="Select posts" onClick={() => setSelecting(true)}><RiListCheck2 /></IconAction>
+              {tabbed && <IconAction label="Mark all as read" disabled={markAll.isPending || unreadTotal === 0} onClick={async () => { try { await markAll.mutateAsync(undefined as never); toast.success("All marked as read"); } catch (e) { toast.error((e as Error).message); } }}><RiCheckDoubleLine /></IconAction>}
+              <IconAction label="Refresh" onClick={() => list.refetch()}>{list.isFetching ? <Spinner /> : <RiRefreshLine />}</IconAction>
             </div>
           )}
-          <Fold open={tabbed}>
-            <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
-              <Segmented label="View" value={tab} onChange={(v) => go({ view: v === "inbox" ? "" : v })} options={TABS} />
+          {tabbed && (
+            <div className="flex items-center justify-between gap-2">
+              <Tabs value={tab} onValueChange={(v) => go({ view: v === "inbox" ? "" : v })}><TabsList aria-label="View">{TABS.map(([v, text]) => <TabsTrigger key={v} value={v}>{text}</TabsTrigger>)}</TabsList></Tabs>
               {!!box?.sources.length && (
                 <Select value={source ?? "any"} onValueChange={(v) => go({ source: v === "any" ? "" : v })}>
-                  <SelectTrigger size="sm" className="max-w-40 max-md:h-10!" aria-label="Source"><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label="Source"><SelectValue /></SelectTrigger>
                   <SelectContent align="end"><SelectItem value="any">Any source</SelectItem>{box.sources.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
                 </Select>
               )}
             </div>
-          </Fold>
-          {box?.inbox?.status === "paused" && view === "messages" && <p className="flex items-center gap-1.5 border-t bg-tint px-3.5 py-1.5 text-xs"><Pause className="size-3" />Paused: new posts are turned away. <Link to={settingsPath()} className="font-medium underline underline-offset-2">Resume</Link></p>}
+          )}
+          {box?.inbox?.status === "paused" && view === "messages" && <Alert><RiPauseLine /><AlertTitle>Paused</AlertTitle><AlertDescription>New posts are turned away. <Link to={settingsPath()}>Resume</Link></AlertDescription></Alert>}
           {(view === "trash" || view === "spam") && (
-            <div className="flex items-center gap-2 px-3.5 pb-2.5">
-              <p className="min-w-0 flex-1 text-xs text-muted-foreground">{view === "trash" ? "Deleted for good after 30 days." : "Spam is never relayed."}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">{view === "trash" ? "Deleted for good after 30 days." : "Spam is never relayed."}</p>
               {view === "trash" && messages.length > 0 && !category && (
-                <Button variant={armEmpty ? "destructive" : "outline"} size="sm" className={cn("shrink-0 max-md:h-10", !armEmpty && "text-destructive hover:text-destructive")} disabled={empty.isPending} onBlur={() => setArmEmpty(false)} onClick={() => void (armEmpty ? runEmpty() : setArmEmpty(true))}>
+                <Button variant={armEmpty ? "destructive" : "outline"} size="sm" disabled={empty.isPending} onBlur={() => setArmEmpty(false)} onClick={() => void (armEmpty ? runEmpty() : setArmEmpty(true))}>
                   {armEmpty ? "Confirm: delete all forever" : "Empty Trash"}
                 </Button>
               )}
@@ -258,19 +256,19 @@ export default function MailPage() {
           )}
         </div>
 
-        <div ref={scroller} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto" role="list">
+        <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           {list.isLoading && <MessageSkeletons />}
-          {list.error && <p className="p-6 text-center text-destructive">{list.error.message}</p>}
-          {shown.map(({ item: m, leaving }, i) => (
-            <MessageRow key={m.id} m={m} index={i} grows={settled.current} leaving={leaving} active={m.id === selected && !picking} categories={box?.categories ?? []}
-              checked={picked.has(m.id)} selecting={picking} onCheck={() => togglePick(m.id)} onOpen={() => (picking && !wide ? togglePick(m.id) : open(m.id))} onStar={() => star.mutate({ id: m.id, starred: !m.starred })} />
-          ))}
-          {!list.isLoading && !list.isPlaceholderData && !list.error && messages.length === 0 && <EmptyState folder={folder} category={category?.name} searching={!!debounced || unreadOnly || !!source} />}
-          {list.hasNextPage && (
-            <div className="p-3 text-center">
-              <Button variant="outline" size="sm" className="max-md:h-10" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>{list.isFetchingNextPage && <Loader2 className="animate-spin" />} Load older</Button>
-            </div>
+          {list.error && <Alert variant="destructive"><AlertTitle>Couldn't load posts</AlertTitle><AlertDescription>{list.error.message}</AlertDescription></Alert>}
+          {messages.length > 0 && (
+            <ItemGroup>
+              {messages.map((m) => (
+                <MessageRow key={m.id} m={m} to={`${pathname}?${new URLSearchParams({ ...keep, m: m.id })}`} active={m.id === selected && !picking} categories={box?.categories ?? []}
+                  checked={picked.has(m.id)} selecting={picking} onCheck={() => togglePick(m.id)} onOpen={() => (picking ? togglePick(m.id) : open(m.id))} onStar={() => star.mutate({ id: m.id, starred: !m.starred })} />
+              ))}
+            </ItemGroup>
           )}
+          {!list.isLoading && !list.isPlaceholderData && !list.error && messages.length === 0 && <EmptyState folder={folder} category={category?.name} searching={!!debounced || unreadOnly || !!source} />}
+          {list.hasNextPage && <Button variant="outline" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>{list.isFetchingNextPage && <Spinner />}Load older</Button>}
         </div>
       </section>
 
@@ -283,22 +281,13 @@ export default function MailPage() {
       {similar && <SimilarDrawer picked={similar} onClose={() => setSimilar(null)} onDone={() => { setSimilar(null); clear(); }} />}
 
       {/* ---- reader ---- */}
-      <section className={cn("min-h-0 min-w-0 bg-card", !selected && "hidden md:block")} aria-label="Post" data-tour="reader">
+      <section className={cn("min-h-0 min-w-0", !selected && "hidden md:block")} aria-label="Post" data-tour="reader">
         {picked.size > 1 && wide
           ? <PickedPane picked={chosen} onSimilar={() => setSimilar(chosen)} />
           : selected
           ? <MessageReader key={selected} id={selected} backLabel={title} onClose={() => open(null)} />
-          : <div className="rise flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground"><InboxIcon className="size-8 opacity-40" /><p>Select a post to read it.</p></div>}
+          : <div className="flex h-full"><Empty><EmptyHeader><EmptyMedia variant="icon"><RiInboxLine /></EmptyMedia><EmptyTitle>No post open</EmptyTitle><EmptyDescription>Select a post to read it.</EmptyDescription></EmptyHeader></Empty></div>}
       </section>
-    </div>
-  );
-}
-
-/** Part of the list's header that opens and closes in place, so the rows under it slide rather than jump. */
-function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
-  return (
-    <div className={cn("grid transition-[grid-template-rows,opacity,visibility] duration-300 ease-fluid", open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr] opacity-0")}>
-      <div className="min-h-0 overflow-hidden">{children}</div>
     </div>
   );
 }
@@ -317,11 +306,9 @@ function EmptyState({ folder, category, searching }: { folder: Folder; category?
   const inCategory = !!category && folder === "inbox";
   const [title, text] = searching ? ["No matches", "Try a different search or filter."] : inCategory ? [`Nothing in ${category} yet`, "Put posts here with Categorize, or make a Sort rule that does it for you."] : EMPTY[folder];
   return (
-    <div className="rise flex flex-col items-center gap-1 px-6 py-14 text-center">
-      <InboxIcon className="mb-1 size-7 text-muted-foreground/50" />
-      <p className="font-semibold">{title}</p>
-      <p className="max-w-60 text-xs text-pretty text-muted-foreground">{text}</p>
-      {inCategory && !searching && <Button asChild size="sm" variant="outline" className="mt-2 max-md:h-10"><Link to={settingsPath("rules")}>Open rules</Link></Button>}
-    </div>
+    <Empty>
+      <EmptyHeader><EmptyMedia variant="icon"><RiInboxLine /></EmptyMedia><EmptyTitle>{title}</EmptyTitle><EmptyDescription>{text}</EmptyDescription></EmptyHeader>
+      {inCategory && !searching && <EmptyContent><Button asChild size="sm" variant="outline"><Link to={settingsPath("rules")}>Open rules</Link></Button></EmptyContent>}
+    </Empty>
   );
 }

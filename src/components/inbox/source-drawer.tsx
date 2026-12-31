@@ -2,25 +2,28 @@
 
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { KeyRound, Loader2 } from "lucide-react";
+import { RiKeyLine } from "@remixicon/react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { FieldDescription, FieldError, FieldGroup } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CategoryChip, CategoryField } from "@/components/category";
 import { CopyButton } from "@/components/copy-button";
 import { Segmented } from "@/components/segmented";
-import { choiceTile, settingsButton, settingsField } from "@/components/settings-panel";
+import { Choices, Labelled } from "@/components/settings-panel";
 import { SourceGuide, useAddress } from "@/components/source-guide";
 import { SourceIcon } from "@/components/source-icon";
 import { TagInput } from "@/components/tag-input";
-import { Drawer, drawerActions } from "@/components/inbox/drawer";
+import { Drawer } from "@/components/inbox/drawer";
 import { api, ApiError, MAIL_KEYS, useApiMutation, useBox, useInstance, useRules } from "@/lib/api";
 import { categoriesOfSource } from "@/lib/categories";
 import { useUiExtension } from "@/lib/extension";
 import { settingsPath } from "@/lib/scope";
 import { originsFromSite } from "@/lib/site";
-import { cn } from "@/lib/utils";
 import { schemeOf, type Source, type SourceType } from "@shared/sources";
 import type { Inbox } from "@shared/types";
 
@@ -37,19 +40,14 @@ export const KINDS: { kind: Kind; title: string; icon: SourceType; name: string 
 const ORIGIN = /^https?:\/\/(\*\.)?[A-Za-z0-9.-]+(:\d+)?$/;
 const usualLimit = (type: SourceType) => (type === "website" ? "5" : "60");
 
-export const Label = ({ label, help, children, group }: { label: string; help?: React.ReactNode; children: React.ReactNode; /** Holds more than one control. */ group?: boolean }) => {
-  const Tag = group ? "div" : "label";
-  return <Tag className="grid gap-1.5" {...(group ? { role: "group", "aria-label": label } : {})}><span className="text-xs font-medium">{label}</span>{children}{help && <span className="text-xs text-pretty text-muted-foreground">{help}</span>}</Tag>;
-};
-
 /** Something shown once, to copy. */
 export function Once({ title, value, label }: { title: string; value: string; label: string }) {
   return (
-    <div role="alert" className="rounded-[10px] border border-amber-500/40 bg-amber-500/5 p-3">
-      <p className="flex items-center gap-1.5 font-medium"><KeyRound className="size-3.5" />{title}</p>
-      <p className="text-xs text-muted-foreground">Copy it now. It isn't shown again.</p>
-      <div className="mt-2 flex items-center gap-2 rounded-lg border bg-background py-1 pr-1 pl-2.5"><code className="min-w-0 flex-1 font-mono text-xs break-all">{value}</code><CopyButton value={value} label={label} size="sm" /></div>
-    </div>
+    <Alert>
+      <RiKeyLine /><AlertTitle>{title}</AlertTitle>
+      <AlertDescription><p>Copy it now. It isn't shown again.</p><code className="break-all">{value}</code></AlertDescription>
+      <AlertAction><CopyButton value={value} label={label} /></AlertAction>
+    </Alert>
   );
 }
 
@@ -61,12 +59,14 @@ function OnceFor({ type, shown }: { type: SourceType; shown: { api_key: string |
 }
 
 const Limit = ({ max, window: per, set }: { max: string; window: string; set: (p: { max?: string; window?: string }) => void }) => (
-  <Label group label="Flood limit" help="Only for this source, so a busy form can't block the others.">
-    <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-      <Input type="number" min={1} aria-label="Posts" className={cn(settingsField, "w-20 text-foreground")} value={max} onChange={(e) => set({ max: e.target.value })} />posts every
-      <Input type="number" min={10} aria-label="Seconds" className={cn(settingsField, "w-20 text-foreground")} value={per} onChange={(e) => set({ window: e.target.value })} />seconds
-    </div>
-  </Label>
+  <Labelled group label="Flood limit" help="Only for this source, so a busy form can't block the others.">
+    <InputGroup>
+      <InputGroupInput type="number" min={1} aria-label="Posts" value={max} onChange={(e) => set({ max: e.target.value })} /><InputGroupAddon align="inline-end">posts</InputGroupAddon>
+    </InputGroup>
+    <InputGroup>
+      <InputGroupAddon>every</InputGroupAddon><InputGroupInput type="number" min={10} aria-label="Seconds" value={per} onChange={(e) => set({ window: e.target.value })} /><InputGroupAddon align="inline-end">seconds</InputGroupAddon>
+    </InputGroup>
+  </Labelled>
 );
 
 const siteHelp = <>Press Enter to add another. <code>https://*.example.com</code> covers subdomains.</>;
@@ -110,69 +110,61 @@ export function AddSource({ inbox, start = "website", onClose }: { inbox: Inbox;
 
   if (done) {
     return (
-      <Drawer open onClose={onClose} title={`${done.source.name} is added`} about="One thing left: point it at your address." footer={<Button className={cn(settingsButton, "ml-auto max-sm:w-full")} onClick={onClose}>Done</Button>}>
+      <Drawer open onClose={onClose} title={`${done.source.name} is added`} about="One thing left: point it at your address." footer={<Button onClick={onClose}>Done</Button>}>
         <OnceFor type={done.source.type} shown={done} />
         <SourceGuide type={done.source.type} turnstile={done.source.turnstile_enabled} value={done.api_key} />
-        <p className="text-xs text-muted-foreground">The first post shows up in All Posts.</p>
+        <FieldDescription>The first post shows up in All Posts.</FieldDescription>
       </Drawer>
     );
   }
   return (
     <Drawer open onClose={onClose} title="Add source" about="It posts to the same address as everything else."
-      footer={<div className={cn(drawerActions, "ml-auto")}>
-        <Button variant="outline" className={settingsButton} onClick={onClose}>Cancel</Button>
-        <Button type="submit" form="add-source" className={settingsButton} disabled={!ready || create.isPending}>{create.isPending && <Loader2 className="animate-spin" />}Add source</Button>
-      </div>}>
-      <form id="add-source" onSubmit={save} className="flex flex-col gap-5">
-        <Label group label="What is sending?">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {KINDS.map((k) => (
-              <button key={k.kind} type="button" aria-pressed={kind === k.kind} onClick={() => pick(k.kind)} className={cn(choiceTile(kind === k.kind), "flex h-9 items-center gap-2 px-2.5 font-medium max-md:h-11")}>
-                <SourceIcon type={k.icon} className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{k.title}</span>
-              </button>
-            ))}
-          </div>
-        </Label>
+      footer={<>
+        <Button type="submit" form="add-source" disabled={!ready || create.isPending}>{create.isPending && <Spinner />}Add source</Button>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+      </>}>
+      <form id="add-source" onSubmit={save}><FieldGroup>
+        <Labelled group label="What is sending?"><Choices label="What is sending?" value={kind} onChange={pick} options={KINDS.map((k) => ({ value: k.kind, title: <><SourceIcon type={k.icon} className="size-4" />{k.title}</> }))} /></Labelled>
         {noSigning ? (
-          <div className="rounded-[10px] border bg-tint p-3.5">
-            <p className="font-medium">{noSigning}</p>
-            <p className="text-xs text-muted-foreground">“Only a URL” works for the same services: the key goes in the address instead.</p>
-            <div className="mt-2.5 flex gap-2">{hasPlans && <Button asChild size="sm"><Link to="/pricing">See plans</Link></Button>}<Button type="button" size="sm" variant="outline" onClick={() => pick("url")}>Use a URL instead</Button></div>
-          </div>
+          <>
+            <Alert><AlertTitle>{noSigning}</AlertTitle><AlertDescription>“Only a URL” works for the same services: the key goes in the address instead.</AlertDescription></Alert>
+            {hasPlans && <Button asChild><Link to="/pricing">See plans</Link></Button>}
+            <Button type="button" variant="outline" onClick={() => pick("url")}>Use a URL instead</Button>
+          </>
         ) : (
           <>
             {kind === "webhook" && (
-              <Label group label="How it signs" help={scheme === "standard" ? "Svix, Resend, Clerk and others that follow Standard Webhooks." : "Razorpay, or anything that sends a hex HMAC-SHA256 of the body."}>
-                <Segmented className="justify-self-start max-sm:justify-self-stretch" label="How it signs" value={scheme} onChange={setScheme} options={[["standard", "Standard Webhooks"], ["hmac_sha256", "HMAC-SHA256"]]} />
-              </Label>
+              <Labelled group label="How it signs" help={scheme === "standard" ? "Svix, Resend, Clerk and others that follow Standard Webhooks." : "Razorpay, or anything that sends a hex HMAC-SHA256 of the body."}>
+                <Segmented label="How it signs" value={scheme} onChange={setScheme} options={[["standard", "Standard Webhooks"], ["hmac_sha256", "HMAC-SHA256"]]} />
+              </Labelled>
             )}
-            <Label label="Name"><Input className={settingsField} maxLength={60} value={name ?? info.name} onChange={(e) => setName(e.target.value)} /></Label>
+            <Labelled label="Name"><Input maxLength={60} value={name ?? info.name} onChange={(e) => setName(e.target.value)} /></Labelled>
             {kind === "website" && (
               <>
-                <Label label="Your website" help={origins.length > 1 ? `Lets in ${origins.map((o) => o.replace(/^https?:\/\//, "")).join(" and ")}. You can add more later.` : "Only forms on this site can post. You can add more later."}>
-                  <Input className={settingsField} inputMode="url" autoComplete="off" placeholder="example.com" value={site} onChange={(e) => { setSite(e.target.value); setProblem(null); }} aria-invalid={problem?.field === "allowed_origins"} />
-                </Label>
-                <Label label="Cloudflare Turnstile key (optional)" help="Adds an “are you human” check."><Input className={settingsField} type="password" autoComplete="off" value={turnstile} onChange={(e) => setTurnstile(e.target.value)} /></Label>
+                <Labelled label="Your website" help={origins.length > 1 ? `Lets in ${origins.map((o) => o.replace(/^https?:\/\//, "")).join(" and ")}. You can add more later.` : "Only forms on this site can post. You can add more later."}>
+                  <Input inputMode="url" autoComplete="off" placeholder="example.com" value={site} onChange={(e) => { setSite(e.target.value); setProblem(null); }} aria-invalid={problem?.field === "allowed_origins"} />
+                </Labelled>
+                <Labelled label="Cloudflare Turnstile key (optional)" help="Adds an “are you human” check."><Input type="password" autoComplete="off" value={turnstile} onChange={(e) => setTurnstile(e.target.value)} /></Labelled>
               </>
             )}
             {schemeOf(type) && (
-              <Label group label="Signing secret" help={kind === "stripe" ? "Stripe makes this. Add your address there as an endpoint, then paste the secret it shows." : `${info.kind === "github" ? "GitHub" : "The service"} signs every post with it. A wrong signature is refused.`}>
-                <div className="flex gap-2">
+              <Labelled group label="Signing secret" help={kind === "stripe" ? "Stripe makes this. Add your address there as an endpoint, then paste the secret it shows." : `${info.kind === "github" ? "GitHub" : "The service"} signs every post with it. A wrong signature is refused.`}>
+                <div className="flex items-center gap-2">
                   {kind === "stripe" || own
-                    ? <Input className={cn(settingsField, "font-mono text-xs")} autoComplete="off" spellCheck={false} placeholder={type === "github" || type === "hmac_sha256" ? "Your secret" : "whsec_…"} aria-label="Signing secret" value={secret} onChange={(e) => { setSecret(e.target.value); setProblem(null); }} aria-invalid={problem?.field === "secret"} />
-                    : <span className="flex h-8 flex-1 items-center rounded-lg border border-dashed px-2.5 text-muted-foreground max-md:h-10">Made when you add it</span>}
-                  {kind !== "stripe" && <Button type="button" variant="outline" className={settingsButton} onClick={() => { setOwn(!own); setSecret(""); }}>{own ? "Make one" : "Use my own"}</Button>}
+                    ? <Input autoComplete="off" spellCheck={false} placeholder={type === "github" || type === "hmac_sha256" ? "Your secret" : "whsec_…"} aria-label="Signing secret" value={secret} onChange={(e) => { setSecret(e.target.value); setProblem(null); }} aria-invalid={problem?.field === "secret"} />
+                    : <Input disabled aria-label="Signing secret" placeholder="Made when you add it" />}
+                  {kind !== "stripe" && <Button type="button" variant="outline" onClick={() => { setOwn(!own); setSecret(""); }}>{own ? "Make one" : "Use my own"}</Button>}
                 </div>
-              </Label>
+              </Labelled>
             )}
             {kind === "stripe" && <SourceGuide type="stripe" />}
-            {(kind === "key" || kind === "url") && <p className="text-xs text-muted-foreground">{kind === "key" ? "You get a key to send in the Authorization header." : "You get an address with the key in it. Addresses end up in logs, so use this only where a key can't go anywhere else."}</p>}
-            <Label group label="Put its posts in" help="Makes a Sort rule you can change later."><CategoryField one label="Put its posts in" value={into} onChange={setInto} /></Label>
+            {(kind === "key" || kind === "url") && <FieldDescription>{kind === "key" ? "You get a key to send in the Authorization header." : "You get an address with the key in it. Addresses end up in logs, so use this only where a key can't go anywhere else."}</FieldDescription>}
+            <Labelled group label="Put its posts in" help="Makes a Sort rule you can change later."><CategoryField one label="Put its posts in" value={into} onChange={setInto} /></Labelled>
             <Limit max={max} window={per} set={(p) => setLimit((x) => ({ ...x, ...p }))} />
           </>
         )}
-        {problem && <p role="alert" className="text-destructive">{problem.message}</p>}
-      </form>
+        {problem && <FieldError>{problem.message}</FieldError>}
+      </FieldGroup></form>
     </Drawer>
   );
 }
@@ -223,41 +215,39 @@ export function EditSource({ inbox, source: s, onClose }: { inbox: Inbox; source
   return (
     <Drawer open onClose={onClose} title={s.name} about={KINDS.find((k) => k.kind === s.type)?.title ?? "Other webhook"}
       footer={<>
-        <Button variant="ghost" className={cn(settingsButton, "text-destructive hover:text-destructive")} onClick={() => setAsking("delete")}>Remove</Button>
-        <div className={drawerActions}>
-          <Button variant="outline" className={settingsButton} onClick={onClose}>Cancel</Button>
-          <Button className={settingsButton} disabled={patch.isPending || !name.trim() || (s.type === "website" && !origins.length)} onClick={() => void save()}>{patch.isPending && <Loader2 className="animate-spin" />}Save</Button>
-        </div>
+        <Button disabled={patch.isPending || !name.trim() || (s.type === "website" && !origins.length)} onClick={() => void save()}>{patch.isPending && <Spinner />}Save</Button>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button variant="destructive" onClick={() => setAsking("delete")}>Remove</Button>
       </>}>
       {fresh && <OnceFor type={s.type} shown={fresh} />}
-      <Label label="Name"><Input className={settingsField} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} /></Label>
+      <Labelled label="Name"><Input maxLength={60} value={name} onChange={(e) => setName(e.target.value)} /></Labelled>
       {s.type === "website" && (
         <>
-          <Label group label="Allowed websites" help={siteHelp}><TagInput value={origins} onChange={setOrigins} onDraft={(t) => { unadded.current = t; }} max={25} placeholder="https://example.com" inputClassName={settingsField} validate={siteProblem} /></Label>
-          <Label group label="Cloudflare Turnstile key" help={s.turnstile_enabled && turnstile === null ? "On. Every post has to pass it." : "Adds an “are you human” check. Leave empty for none."}>
-            <div className="flex gap-2">
-              <Input className={settingsField} type="password" autoComplete="off" aria-label="Turnstile key" placeholder={s.turnstile_enabled && turnstile === null ? "Saved" : "Optional"} value={turnstile ?? ""} onChange={(e) => setTurnstile(e.target.value)} />
-              {s.turnstile_enabled && turnstile === null && <Button type="button" variant="outline" className={settingsButton} onClick={() => setTurnstile("")}>Turn off</Button>}
+          <Labelled group label="Allowed websites" help={siteHelp}><TagInput value={origins} onChange={setOrigins} onDraft={(t) => { unadded.current = t; }} max={25} placeholder="https://example.com" validate={siteProblem} /></Labelled>
+          <Labelled group label="Cloudflare Turnstile key" help={s.turnstile_enabled && turnstile === null ? "On. Every post has to pass it." : "Adds an “are you human” check. Leave empty for none."}>
+            <div className="flex items-center gap-2">
+              <Input type="password" autoComplete="off" aria-label="Turnstile key" placeholder={s.turnstile_enabled && turnstile === null ? "Saved" : "Optional"} value={turnstile ?? ""} onChange={(e) => setTurnstile(e.target.value)} />
+              {s.turnstile_enabled && turnstile === null && <Button type="button" variant="outline" onClick={() => setTurnstile("")}>Turn off</Button>}
             </div>
-          </Label>
+          </Labelled>
         </>
       )}
       {s.type !== "website" && (
-        <Label group label={keyed ? "Key" : "Signing secret"} help={s.type === "stripe" ? "Rolled it in Stripe? Paste the new one." : keyed ? "A new key stops the old one at once." : "A new secret stops the old one at once. Leave this empty to keep it."}>
-          <div className="flex gap-2">
+        <Labelled group label={keyed ? "Key" : "Signing secret"} help={s.type === "stripe" ? "Rolled it in Stripe? Paste the new one." : keyed ? "A new key stops the old one at once." : "A new secret stops the old one at once. Leave this empty to keep it."}>
+          <div className="flex items-center gap-2">
             {keyed
-              ? <span className="flex h-8 flex-1 items-center rounded-lg border bg-muted/50 px-2.5 font-mono text-xs text-muted-foreground max-md:h-10">{s.key_prefix ? `${s.key_prefix}…` : "No key"}</span>
-              : <Input className={cn(settingsField, "font-mono text-xs")} autoComplete="off" spellCheck={false} aria-label="New signing secret" placeholder="Saved" value={secret} onChange={(e) => setSecret(e.target.value)} />}
-            {s.type !== "stripe" && <Button type="button" variant="outline" className={settingsButton} disabled={rotate.isPending} onClick={() => setAsking("rotate")}>New {what}</Button>}
+              ? <Input disabled aria-label="Key" value={s.key_prefix ? `${s.key_prefix}…` : "No key"} />
+              : <Input autoComplete="off" spellCheck={false} aria-label="New signing secret" placeholder="Saved" value={secret} onChange={(e) => setSecret(e.target.value)} />}
+            {s.type !== "stripe" && <Button type="button" variant="outline" disabled={rotate.isPending} onClick={() => setAsking("rotate")}>New {what}</Button>}
           </div>
-        </Label>
+        </Labelled>
       )}
-      <Label group label="Gets category" help={<>Set by <Link to={`${settingsPath("rules")}&stage=categorize`} onClick={onClose} className="underline underline-offset-2">Sort rules</Link>.</>}>
-        <div className="flex min-h-5 flex-wrap gap-1">{filed.length ? filed.map((c) => <CategoryChip key={c.id} category={c} />) : <span className="text-muted-foreground">None</span>}</div>
-      </Label>
+      <Labelled group label="Gets category" help={<>Set by <Link to={`${settingsPath("rules")}&stage=categorize`} onClick={onClose} >Sort rules</Link>.</>}>
+        <div className="flex flex-wrap gap-2">{filed.length ? filed.map((c) => <CategoryChip key={c.id} category={c} />) : <FieldDescription>None</FieldDescription>}</div>
+      </Labelled>
       <Limit {...limit} set={(p) => setLimit((x) => ({ ...x, ...p }))} />
-      <Label label="Daily cap" help="0 means no cap."><Input type="number" min={0} className={cn(settingsField, "w-28")} value={daily} onChange={(e) => setDaily(e.target.value)} /></Label>
-      <section className="grid gap-2"><h3 className="text-xs font-medium">How to connect it</h3><SourceGuide type={s.type} turnstile={s.turnstile_enabled} value={fresh?.api_key ? (s.type === "url" ? null : fresh.api_key) : null} /></section>
+      <Labelled label="Daily cap" help="0 means no cap."><Input type="number" min={0} value={daily} onChange={(e) => setDaily(e.target.value)} /></Labelled>
+      <Labelled group label="How to connect it"><SourceGuide type={s.type} turnstile={s.turnstile_enabled} value={fresh?.api_key ? (s.type === "url" ? null : fresh.api_key) : null} /></Labelled>
 
       <AlertDialog open={!!asking} onOpenChange={(o) => !o && setAsking(null)}>
         <AlertDialogContent>

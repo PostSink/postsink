@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { useSession } from "@/lib/api";
 import { movedPath, SETTINGS_PATH } from "@/lib/scope";
 import { useUiExtension } from "@/lib/extension";
@@ -16,7 +16,7 @@ const SettingsPage = lazy(() => import("@/pages/settings"));
 const NotificationsPage = lazy(() => import("@/pages/notifications"));
 
 function Splash() {
-  return <div className="grid min-h-svh place-items-center"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
+  return <div className="grid min-h-svh place-items-center"><Spinner /></div>;
 }
 
 /** Addresses from when each category was an inbox of its own go to where that is now. */

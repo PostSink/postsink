@@ -1,21 +1,19 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
+import { RiArrowRightDownLine, RiArrowRightUpLine } from "@remixicon/react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Sparkline } from "@/components/sparkline";
-import { useTween } from "@/hooks/use-tween";
 import { BusiestTimes, Formats, RankCard, RelayHealth, authRows, blockRows } from "@/components/insights-cards";
 import { countLabel, useAnalytics, useInboxes } from "@/lib/api";
 import { CategoryDot } from "@/components/category";
 import { SourceIcon } from "@/components/source-icon";
-import { categoryStyle } from "@/lib/categories";
 import { pathFor } from "@/lib/scope";
-import { cn } from "@/lib/utils";
 import type { Analytics } from "@shared/types";
 
 const config = {
@@ -48,79 +46,52 @@ function change(now: number, before: number, better: "up" | "down" | null, point
   return { text: `${Math.abs(d).toFixed(1)}${unit}`, tone: better === null ? "flat" : (up ? "up" : "down") === better ? "ok" : "bad", up };
 }
 
-function Stat({ label, value, format, hint, spark, color, order, delta }: {
-  label: string; value: number; format?: (n: number) => string; hint: string; spark?: number[]; color: string; order: number; delta?: Change;
-}) {
-  const shown = useTween(value);
+/** One figure, as a card of shadcn's section-cards block. */
+function Stat({ label, value, hint, delta }: { label: string; value: string; hint: string; delta?: Change }) {
   return (
-    <Card className="rise lift min-w-0 [--card-spacing:--spacing(3.5)]" style={{ animationDelay: `${order * 60}ms` }}>
-      <CardContent>
-        <div className="text-xs text-muted-foreground">{label}</div>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5">
-          <div className="text-xl leading-none font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums">{format ? format(shown) : Math.round(shown).toLocaleString()}</div>
-          {spark && <span className="hidden sm:block"><Sparkline values={spark} color={color} width={44} /></span>}
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-          {delta && (
-            <span className={cn("inline-flex h-5 items-center gap-0.5 rounded-full px-1.5 text-xs font-medium", delta.tone === "ok" ? "bg-ok/10 text-ok" : delta.tone === "bad" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>
-              {delta.up ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}{delta.text}
-            </span>
-          )}
-          <span className="text-xs text-muted-foreground">{hint}</span>
-        </div>
-      </CardContent>
+    <Card className="@container/card">
+      <CardHeader>
+        <CardDescription>{label}</CardDescription>
+        <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">{value}</CardTitle>
+        {delta && <CardAction><Badge variant={delta.tone === "bad" ? "destructive" : "outline"}>{delta.up ? <RiArrowRightUpLine /> : <RiArrowRightDownLine />}{delta.text}</Badge></CardAction>}
+      </CardHeader>
+      <CardFooter className="flex-col items-start gap-1.5 text-sm"><div className="text-muted-foreground">{hint}</div></CardFooter>
     </Card>
   );
-}
-
-function Swatch({ color }: { color: string }) {
-  return <span className="size-2.5 rounded-[3px]" style={{ background: color }} />;
 }
 
 function OverTime({ a }: { a: Analytics }) {
   const [table, setTable] = useState(false);
   return (
-    <Card className="rise [--card-spacing:--spacing(5)]" style={{ animationDelay: "240ms" }}>
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <CardTitle className="font-semibold">Submissions over time</CardTitle>
-          <CardDescription className="mt-0.5 text-xs">UTC · {a.granularity === "hour" ? "per hour" : "per day"}</CardDescription>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-          {KEYS.map((k) => (
-            <span key={k} className="flex items-center gap-1.5">
-              <Swatch color={config[k].color} />
-              <span className="text-muted-foreground">{config[k].label}</span>
-              <span className="font-semibold tabular-nums">{a.totals[k].toLocaleString()}</span>
-            </span>
-          ))}
-          <Button variant="outline" onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</Button>
-        </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>Submissions over time</CardTitle>
+        <CardDescription>{KEYS.map((k) => `${a.totals[k].toLocaleString()} ${config[k].label.toLowerCase()}`).join(" · ")}. UTC, {a.granularity === "hour" ? "per hour" : "per day"}.</CardDescription>
+        <CardAction><Button variant="outline" size="sm" onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</Button></CardAction>
       </CardHeader>
       <CardContent>
         {table ? (
-          <div className="rise max-h-64 overflow-auto [&_[data-slot=table-container]]:overflow-visible">
-            <Table className="tabular-nums">
-              <TableHeader className="sticky top-0 bg-card">
-                <TableRow><TableHead className="w-2/5">When</TableHead>{KEYS.map((k) => <TableHead key={k} className="text-right">{config[k].label}</TableHead>)}</TableRow>
-              </TableHeader>
-              <TableBody>
-                {a.series.map((p) => (
-                  <TableRow key={p.bucket}><TableCell>{tickLabel(p.bucket, a.granularity)}</TableCell>{KEYS.map((k) => <TableCell key={k} className="text-right">{p[k]}</TableCell>)}</TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow><TableHead>When</TableHead>{KEYS.map((k) => <TableHead key={k}>{config[k].label}</TableHead>)}</TableRow>
+            </TableHeader>
+            <TableBody>
+              {a.series.map((p) => (
+                <TableRow key={p.bucket}><TableCell>{tickLabel(p.bucket, a.granularity)}</TableCell>{KEYS.map((k) => <TableCell key={k}>{p[k]}</TableCell>)}</TableRow>
+              ))}
+            </TableBody>
+          </Table>
         ) : (
-          <ChartContainer config={config} className="rise h-64 w-full">
+          <ChartContainer config={config} className="aspect-auto h-[250px] w-full">
             <AreaChart data={a.series} margin={{ left: 0, right: 4, top: 8 }} accessibilityLayer>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="bucket" tickLine={false} axisLine={false} tickMargin={8} minTickGap={32} tickFormatter={(b) => tickLabel(b, a.granularity)} />
               <YAxis allowDecimals={false} tickCount={3} tickLine={false} axisLine={false} width={32} />
-              <ChartTooltip cursor={{ stroke: "var(--foreground)", strokeWidth: 1 }} content={<ChartTooltipContent indicator="dot" labelFormatter={(_, items) => tickLabel(String(items[0]?.payload?.bucket ?? ""), a.granularity)} />} />
+              <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dot" labelFormatter={(_, items) => tickLabel(String(items[0]?.payload?.bucket ?? ""), a.granularity)} />} />
               {KEYS.map((k) => (
-                <Area key={k} dataKey={k} type="linear" stackId="1" stroke={`var(--color-${k})`} strokeWidth={2} fill={`var(--color-${k})`} fillOpacity={FILL[k]} animationDuration={700} animationEasing="ease-out" />
+                <Area key={k} dataKey={k} type="linear" stackId="1" stroke={`var(--color-${k})`} strokeWidth={2} fill={`var(--color-${k})`} fillOpacity={FILL[k]} />
               ))}
+              <ChartLegend content={<ChartLegendContent />} />
             </AreaChart>
           </ChartContainer>
         )}
@@ -131,21 +102,18 @@ function OverTime({ a }: { a: Analytics }) {
 
 /** Where posts were filed and what let them in, side by side. A category opens its own Insights. */
 function ByCategory({ rows }: { rows: Analytics["by_category"] }) {
-  const top = Math.max(1, ...rows.map((r) => r.count));
   return (
-    <Card className="rise [--card-spacing:--spacing(4)]" style={{ animationDelay: "440ms" }}>
-      <CardHeader><CardTitle className="font-semibold">By category</CardTitle><CardDescription className="text-xs">A post can be in several. Pick one to see only its numbers.</CardDescription></CardHeader>
-      <CardContent className="px-2">
-        {!rows.length ? <p className="py-6 text-center text-muted-foreground">No posts in a category in this period.</p> : (
-          <ul>{rows.map((r) => (
-            <li key={r.id}>
-              <Link to={pathFor("insights", r.id)} className="flex min-h-8 items-center gap-2.5 rounded-md px-2 outline-none hover:bg-muted focus-visible:bg-muted max-md:min-h-11">
-                <CategoryDot color={r.color} /><span className="w-32 shrink-0 truncate font-medium">{r.name}</span>
-                <span aria-hidden className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"><span className="cat-dot block h-full rounded-full" style={{ ...categoryStyle(r.color), width: `${(r.count / top) * 100}%` }} /></span>
-                <span className="w-12 text-right tabular-nums">{r.count.toLocaleString()}</span>
-              </Link>
-            </li>
-          ))}</ul>
+    <Card>
+      <CardHeader><CardTitle>By category</CardTitle><CardDescription>A post can be in several. Pick one to see only its numbers.</CardDescription></CardHeader>
+      <CardContent>
+        {!rows.length ? <p className="text-muted-foreground">No posts in a category in this period.</p> : (
+          <ItemGroup>{rows.map((r) => (
+            <Item key={r.id} asChild size="xs"><Link to={pathFor("insights", r.id)}>
+              <ItemMedia variant="icon"><CategoryDot color={r.color} /></ItemMedia>
+              <ItemContent><ItemTitle>{r.name}</ItemTitle></ItemContent>
+              <ItemActions><Badge variant="secondary">{r.count.toLocaleString()}</Badge></ItemActions>
+            </Link></Item>
+          ))}</ItemGroup>
         )}
       </CardContent>
     </Card>
@@ -154,16 +122,16 @@ function ByCategory({ rows }: { rows: Analytics["by_category"] }) {
 
 function BySource({ rows }: { rows: Analytics["by_source"] }) {
   return (
-    <Card className="rise [--card-spacing:--spacing(4)]" style={{ animationDelay: "480ms" }}>
-      <CardHeader><CardTitle className="font-semibold">By source</CardTitle><CardDescription className="text-xs">What each one sent, and how much of it was blocked.</CardDescription></CardHeader>
-      <CardContent className="px-0">
-        {!rows.length ? <p className="py-6 text-center text-muted-foreground">No posts from a source in this period.</p> : (
-          <Table className="tabular-nums">
-            <TableHeader><TableRow><TableHead className="h-8 pl-4 text-xs">Source</TableHead><TableHead className="h-8 text-right text-xs">Accepted</TableHead><TableHead className="h-8 pr-4 text-right text-xs">Blocked</TableHead></TableRow></TableHeader>
+    <Card>
+      <CardHeader><CardTitle>By source</CardTitle><CardDescription>What each one sent, and how much of it was blocked.</CardDescription></CardHeader>
+      <CardContent>
+        {!rows.length ? <p className="text-muted-foreground">No posts from a source in this period.</p> : (
+          <Table>
+            <TableHeader><TableRow><TableHead>Source</TableHead><TableHead>Accepted</TableHead><TableHead>Blocked</TableHead></TableRow></TableHeader>
             <TableBody>{rows.map((r) => (
               <TableRow key={r.id}>
-                <TableCell className="pl-4"><Link to={`/mail?source=${r.id}`} className="inline-flex items-center gap-2 font-medium outline-none hover:underline focus-visible:underline"><SourceIcon type={r.type} className="size-3.5 text-muted-foreground" />{r.name}</Link></TableCell>
-                <TableCell className="text-right">{r.received.toLocaleString()}</TableCell><TableCell className="pr-4 text-right">{r.blocked.toLocaleString()}</TableCell>
+                <TableCell><Button asChild variant="link" size="sm"><Link to={`/mail?source=${r.id}`}><SourceIcon type={r.type} />{r.name}</Link></Button></TableCell>
+                <TableCell>{r.received.toLocaleString()}</TableCell><TableCell>{r.blocked.toLocaleString()}</TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>
@@ -186,15 +154,9 @@ function RightNow({ trash }: { trash: number }) {
     { n: trash, label: "in Trash", to: pathFor("trash"), bad: false },
   ];
   return (
-    <section aria-label="Needs attention now" className="rise flex flex-wrap items-center gap-2">
-      <span className="mr-1 text-xs text-muted-foreground">Right now</span>
-      {items.map((i) => (
-        <Link key={i.label} to={i.to} className={cn("flex h-8 items-center gap-2 rounded-lg border bg-card px-2.5 max-md:h-11 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50", i.bad && i.n > 0 && "border-destructive/40 bg-destructive/5 hover:bg-destructive/10")}>
-          <strong className="font-semibold tabular-nums">{countLabel(i.n)}</strong>
-          <span className="text-sm">{i.label}</span>
-          <ChevronRight className="size-3.5 text-muted-foreground" />
-        </Link>
-      ))}
+    <section aria-label="Needs attention now" className="flex flex-wrap items-center gap-2">
+      <span className="text-sm text-muted-foreground">Right now</span>
+      {items.map((i) => <Button key={i.label} asChild variant="outline" size="sm"><Link to={i.to}>{i.label}<Badge variant={i.bad && i.n > 0 ? "destructive" : "secondary"}>{countLabel(i.n)}</Badge></Link></Button>)}
     </section>
   );
 }
@@ -204,12 +166,11 @@ export function AnalyticsPanel({ range, categoryId }: { range: Range; categoryId
   const a = data?.analytics;
 
   if (!a) {
-    return <div className="space-y-3"><div className="grid grid-cols-2 gap-3 lg:grid-cols-6 lg:gap-4">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-32 rounded-[14px]" />)}</div><Skeleton className="h-80 rounded-[14px]" /></div>;
+    return <div className="flex flex-col gap-4"><Skeleton className="h-32 w-full" /><Skeleton className="h-80 w-full" /></div>;
   }
 
   const t = a.totals;
   const p = a.previous;
-  const each = (of: (p: Analytics["series"][number]) => number) => a.series.map(of);
   const blocked = t.filtered + t.honeypot;
   const accepted = t.total ? (t.received / t.total) * 100 : 0;
   const acceptedBefore = p.total ? (p.received / p.total) * 100 : null;
@@ -221,40 +182,31 @@ export function AnalyticsPanel({ range, categoryId }: { range: Range; categoryId
   const ms = (n: number) => `${Math.round(n).toLocaleString()} ms`;
   const days = RANGES.find((r) => r[0] === range)?.[1];
   return (
-    <div className="space-y-3">
+    <div className="@container/main flex flex-col gap-4">
       {!categoryId && <RightNow trash={a.trash} />}
 
-      <section aria-label="Totals" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat order={0} label="Submissions" value={t.total} hint="vs the period before" delta={change(t.total, p.total, null)} spark={each((q) => q.received + q.filtered + q.honeypot)} color="var(--foreground)" />
-        <Stat order={1} label="Accepted" value={accepted} format={pct1} hint={`${t.received.toLocaleString()} stored`} delta={acceptedBefore === null || !t.total ? null : change(accepted, acceptedBefore, "up", true)} spark={each((q) => { const all = q.received + q.filtered + q.honeypot; return all ? (q.received / all) * 100 : 0; })} color="var(--chart-1)" />
-        <Stat order={2} label="Blocked as spam" value={blocked} hint={`${t.honeypot.toLocaleString()} trap · ${t.filtered.toLocaleString()} filtered`} delta={change(blocked, p.blocked, "down")} spark={each((q) => q.filtered + q.honeypot)} color="var(--chart-2)" />
-        <Stat order={3} label="Unique visitors" value={a.visitors.unique} hint={a.visitors.unique ? `${perVisitor.toFixed(1)} posts each` : `none in the last ${days}`} delta={change(a.visitors.unique, p.visitors, null)} color="var(--foreground)" />
-        <Stat order={4} label="Relays sent" value={sentRate} format={(n) => (sends ? pct1(n) : "—")} hint={sends ? `${sends.toLocaleString()} sends · ${a.relays.failed.toLocaleString()} failed` : "no relays in use"} delta={sentBefore === null || !sends ? null : change(sentRate, sentBefore, "up", true)} color="var(--chart-3)" />
-        <Stat order={5} label="Response time (p95)" value={a.latency.p95_ms ?? 0} format={(n) => (a.latency.p95_ms === null ? "—" : ms(n))} hint={a.latency.p50_ms === null ? "no data yet" : `median ${ms(a.latency.p50_ms)}`} delta={a.latency.p95_ms === null || p.p95_ms === null ? null : change(a.latency.p95_ms, p.p95_ms, "down")} color="var(--foreground)" />
+      <section aria-label="Totals" className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2 @5xl/main:grid-cols-3">
+        <Stat label="Submissions" value={t.total.toLocaleString()} hint="vs the period before" delta={change(t.total, p.total, null)} />
+        <Stat label="Accepted" value={pct1(accepted)} hint={`${t.received.toLocaleString()} stored`} delta={acceptedBefore === null || !t.total ? null : change(accepted, acceptedBefore, "up", true)} />
+        <Stat label="Blocked as spam" value={blocked.toLocaleString()} hint={`${t.honeypot.toLocaleString()} trap · ${t.filtered.toLocaleString()} filtered`} delta={change(blocked, p.blocked, "down")} />
+        <Stat label="Unique visitors" value={a.visitors.unique.toLocaleString()} hint={a.visitors.unique ? `${perVisitor.toFixed(1)} posts each` : `none in the last ${days}`} delta={change(a.visitors.unique, p.visitors, null)} />
+        <Stat label="Relays sent" value={sends ? pct1(sentRate) : "—"} hint={sends ? `${sends.toLocaleString()} sends · ${a.relays.failed.toLocaleString()} failed` : "no relays in use"} delta={sentBefore === null || !sends ? null : change(sentRate, sentBefore, "up", true)} />
+        <Stat label="Response time (p95)" value={a.latency.p95_ms === null ? "—" : ms(a.latency.p95_ms)} hint={a.latency.p50_ms === null ? "no data yet" : `median ${ms(a.latency.p50_ms)}`} delta={a.latency.p95_ms === null || p.p95_ms === null ? null : change(a.latency.p95_ms, p.p95_ms, "down")} />
       </section>
 
       <OverTime a={a} />
 
-      <div className="grid items-start gap-3 lg:grid-cols-2">
+      <div className="grid gap-4 @3xl/main:grid-cols-2">
         {!categoryId && <ByCategory rows={a.by_category} />}
         <BySource rows={a.by_source} />
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(340px,1fr))]">
         <BusiestTimes a={a} />
         <RelayHealth a={a} />
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
         <Formats a={a} />
-        <RankCard title="How they were sent" hint="Who vouched for each post" rows={authRows(a)} delay={400} />
-        <RankCard title="Browsers and clients" hint="From the request's user agent" rows={a.agents} delay={440} />
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
-        <RankCard title="Websites" hint="Where forms were submitted" rows={a.top_origins.map((o) => ({ name: o.origin.replace(/^https?:\/\//, ""), count: o.count }))} mono delay={440} />
-        <RankCard title="Countries" hint="From the visitor's connection" rows={a.top_countries.map((o) => ({ name: o.country, count: o.count }))} delay={480} />
-        <RankCard title="Why posts were blocked" hint="Block reasons and errors, each post once" rows={blockRows(a)} delay={520} />
+        <RankCard title="How they were sent" hint="Who vouched for each post" rows={authRows(a)} />
+        <RankCard title="Browsers and clients" hint="From the request's user agent" rows={a.agents} />
+        <RankCard title="Websites" hint="Where forms were submitted" rows={a.top_origins.map((o) => ({ name: o.origin.replace(/^https?:\/\//, ""), count: o.count }))} />
+        <RankCard title="Countries" hint="From the visitor's connection" rows={a.top_countries.map((o) => ({ name: o.country, count: o.count }))} />
+        <RankCard title="Why posts were blocked" hint="Block reasons and errors, each post once" rows={blockRows(a)} />
       </div>
     </div>
   );

@@ -1,22 +1,26 @@
 import { useState } from "react";
-import { AlertTriangle, BellRing, Check, Clock, Loader2, Mail, PauseCircle, RotateCw, Send, Webhook } from "lucide-react";
+import { RiAlertLine, RiCheckLine, RiLoaderLine, RiMailLine, RiNotificationLine, RiPauseCircleLine, RiRestartLine, RiSendPlaneLine, RiTimeLine, RiWebhookLine } from "@remixicon/react";
 import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Field, FieldDescription, FieldError } from "@/components/ui/field";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/inbox/drawer";
 import { api, fmtTime, MAIL_KEYS, useApiMutation, useInstance } from "@/lib/api";
 import { answer, relaysOf, summaryOf, type RelayRow, type RelayState } from "@/lib/relays";
-import { cn } from "@/lib/utils";
 import type { DeliveryLog, Destination, Inbox, MessageRecord } from "@shared/types";
 
-const STATE: Record<RelayState, { label: string; chip: string; Icon: typeof Check }> = {
-  sent: { label: "Delivered", chip: "border-ok/40 text-ok", Icon: Check },
-  failed: { label: "Failed", chip: "border-destructive/40 text-destructive", Icon: AlertTriangle },
-  held: { label: "Not sent", chip: "text-muted-foreground", Icon: Clock },
-  none: { label: "Not sent", chip: "text-muted-foreground", Icon: Clock },
-  pending: { label: "Sending", chip: "text-muted-foreground", Icon: Loader2 },
-  paused: { label: "Paused", chip: "text-muted-foreground", Icon: PauseCircle },
+const STATE: Record<RelayState, { label: string; chip: "secondary" | "destructive" | "outline"; Icon: typeof RiCheckLine }> = {
+  sent: { label: "Delivered", chip: "secondary", Icon: RiCheckLine },
+  failed: { label: "Failed", chip: "destructive", Icon: RiAlertLine },
+  held: { label: "Not sent", chip: "outline", Icon: RiTimeLine },
+  none: { label: "Not sent", chip: "outline", Icon: RiTimeLine },
+  pending: { label: "Sending", chip: "outline", Icon: RiLoaderLine },
+  paused: { label: "Paused", chip: "outline", Icon: RiPauseCircleLine },
 };
-const KIND_ICON = { email: Mail, webhook: Webhook } as Record<string, typeof Mail>;
+const KIND_ICON = { email: RiMailLine, webhook: RiWebhookLine } as Record<string, typeof RiMailLine>;
 
 interface SendResult { name: string; success: boolean; status_code: number | null; error?: string }
 
@@ -57,68 +61,52 @@ export function RelayDrawer({ open, onClose, m, inbox, destinations, log }: { op
 
   return (
     <Drawer
-      open={open} onClose={onClose} title="Relays"
-      footer={<p className="text-xs text-muted-foreground">A failed relay is retried at once, after 5 minutes and after 30 more. Sending from here sends again whatever its rules say.</p>}
+      open={open} onClose={onClose} title="Relays" about={m.inbox_name}
+      footer={<FieldDescription>A failed relay is retried at once, after 5 minutes and after 30 more. Sending from here sends again whatever its rules say.</FieldDescription>}
     >
-      <div className="-mt-2 space-y-4">
-        <p className="truncate font-mono text-xs text-muted-foreground">{m.inbox_name} · {m.id}</p>
-        {rows.length === 0 ? (
-          <p className="rounded-lg border bg-card px-4 py-6 text-center text-sm text-muted-foreground">There are no relays. Add one under Inbox settings, Relays.</p>
-        ) : (
-          <>
-            {chips && <p className="text-sm text-muted-foreground" aria-live="polite">{chips}</p>}
-            {inTrash && <p className="rounded-xl border bg-muted/50 px-3.5 py-2.5 text-sm text-muted-foreground">This post is in Trash. Restore it to send it again.</p>}
-            <div>
-              <Button className="w-full max-md:h-11" disabled={inTrash || working || todo === 0} onClick={() => void sendAll()}>
-                {working ? <Loader2 className="animate-spin" /> : <Send />} Send to all {todo} {todo === 1 ? "relay" : "relays"}
-              </Button>
-              <p className="mt-1.5 text-xs text-muted-foreground">Sends to every active relay now, even where a rule didn't match.</p>
-            </div>
-            <ul className="space-y-3" aria-label="Relays">
-              {rows.map((r) => {
-                const s = STATE[r.state];
-                const Icon = KIND_ICON[r.kind] ?? BellRing;
-                const label = r.state === "failed" ? "Retry now" : r.state === "sent" ? "Send again" : "Send now";
-                return (
-                  <li key={r.key} className="rounded-lg border bg-card p-3">
-                    <div className="flex items-start gap-3">
-                      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><Icon className="size-3.5" /></span>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium [overflow-wrap:anywhere]">{r.name}</p>
-                        {r.to && <p className="truncate text-xs text-muted-foreground" title={r.to}>{r.to}</p>}
-                      </div>
-                      <span className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-1.5 text-xs font-medium", s.chip)}><s.Icon className={cn("size-3", r.state === "pending" && "animate-spin")} />{s.label}</span>
+      {rows.length === 0 ? <FieldDescription>There are no relays. Add one under Inbox settings, Relays.</FieldDescription> : (
+        <>
+          {inTrash && <Alert><AlertTitle>This post is in Trash</AlertTitle><AlertDescription>Restore it to send it again.</AlertDescription></Alert>}
+          <Field>
+            <Button disabled={inTrash || working || todo === 0} onClick={() => void sendAll()}>{working ? <Spinner /> : <RiSendPlaneLine />}Send to all {todo} {todo === 1 ? "relay" : "relays"}</Button>
+            <FieldDescription aria-live="polite">{chips ? `${chips}. ` : ""}Sends to every active relay now, even where a rule didn't match.</FieldDescription>
+          </Field>
+          <ItemGroup aria-label="Relays">
+            {rows.map((r) => {
+              const s = STATE[r.state];
+              const Icon = KIND_ICON[r.kind] ?? RiNotificationLine;
+              const label = r.state === "failed" ? "Retry now" : r.state === "sent" ? "Send again" : "Send now";
+              return (
+                <Item key={r.key} role="listitem" variant="outline">
+                  <ItemMedia variant="icon"><Icon /></ItemMedia>
+                  <ItemContent><ItemTitle>{r.name}</ItemTitle>{r.to && <ItemDescription>{r.to}</ItemDescription>}</ItemContent>
+                  <ItemActions><Badge variant={s.chip}>{r.state === "pending" ? <Spinner /> : <s.Icon />}{s.label}</Badge></ItemActions>
+                  <ItemFooter>
+                    <div className="grid w-full gap-2 text-muted-foreground [overflow-wrap:anywhere]">
+                      <p>{r.line}</p>
+                      {problems[r.key] && <FieldError>{problems[r.key]}</FieldError>}
+                      {r.tries.length > 0 && (
+                        <details>
+                          <summary className="cursor-pointer">{r.tries.length} {r.tries.length === 1 ? "attempt" : "attempts"}</summary>
+                          <ul className="list-disc pl-4">
+                            {r.tries.map((l) => <li key={l.id}>{l.success ? "✓" : "✕"} {answer(l)} · {l.attempt_type === "replay" ? "sent by hand" : "sent automatically"} · {fmtTime(l.created_at)}{!l.success && l.response_snippet && <p className="line-clamp-3 font-mono text-xs">{l.response_snippet}</p>}</li>)}
+                          </ul>
+                        </details>
+                      )}
+                      {r.refused && <p>{r.refused} It is still retried automatically.</p>}
+                      {r.id && !r.refused && (
+                        <Button variant="outline" disabled={!r.canSend || inTrash || working} onClick={() => void sendOne(r)}>
+                          {busy === r.key ? <Spinner /> : r.state === "paused" ? <RiPauseCircleLine /> : <RiRestartLine />}{r.state === "paused" ? "Paused" : label}
+                        </Button>
+                      )}
                     </div>
-                    <p className={cn("mt-2 text-xs [overflow-wrap:anywhere]", r.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{r.line}</p>
-                    {problems[r.key] && <p role="alert" className="mt-1 text-xs text-destructive [overflow-wrap:anywhere]">{problems[r.key]}</p>}
-                    {r.tries.length > 0 && (
-                      <details className="mt-2 text-xs">
-                        <summary className="cursor-pointer text-muted-foreground select-none">{r.tries.length} {r.tries.length === 1 ? "attempt" : "attempts"}</summary>
-                        <ul className="mt-1.5 space-y-1.5 border-l pl-3">
-                          {r.tries.map((l) => (
-                            <li key={l.id}>
-                              <span className={cn("font-mono text-xs", l.success ? "text-ok" : "text-destructive")}>{l.success ? "✓" : "✕"} {answer(l)}</span>
-                              <span className="text-xs text-muted-foreground"> · {l.attempt_type === "replay" ? "sent by hand" : "sent automatically"} · {fmtTime(l.created_at)}</span>
-                              {!l.success && l.response_snippet && <p className="line-clamp-3 font-mono text-xs break-all text-muted-foreground">{l.response_snippet}</p>}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                    {r.refused && <p className="mt-2 text-xs text-muted-foreground">{r.refused} It is still retried automatically.</p>}
-                    {r.id && !r.refused && (
-                      <Button variant="outline" className="mt-2.5 w-full max-md:h-11" disabled={!r.canSend || inTrash || working} onClick={() => void sendOne(r)}>
-                        {busy === r.key ? <Loader2 className="animate-spin" /> : r.state === "paused" ? <PauseCircle /> : <RotateCw />}
-                        {r.state === "paused" ? "Paused" : label}
-                      </Button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </div>
+                  </ItemFooter>
+                </Item>
+              );
+            })}
+          </ItemGroup>
+        </>
+      )}
     </Drawer>
   );
 }

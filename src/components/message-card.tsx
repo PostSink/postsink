@@ -1,11 +1,12 @@
 import { Fragment, useMemo, useState } from "react";
-import { Maximize2, X } from "lucide-react";
+import { RiCloseLine, RiFullscreenLine } from "@remixicon/react";
 import { Dialog } from "radix-ui";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Find, Leaf, TreeBody, plural, size } from "@/components/data-tree";
 import { formatOf, jsonEntries, type Format } from "@/lib/message";
-import { cn } from "@/lib/utils";
 import { payloadStats } from "@shared/message-view";
 import type { MessageRecord } from "@shared/types";
 
@@ -18,22 +19,17 @@ function rawOf(m: MessageRecord, format: Format): string {
   return m.payload.map(([, v]) => v).join("\n");
 }
 
-function Fields({ fields, links }: { fields: [string, string][]; links: boolean }) {
+function Pairs({ fields, render }: { fields: [string, string][]; render: (value: string) => React.ReactNode }) {
   return (
-    <dl className="divide-y text-sm">
-      {fields.map(([k, v], i) => (
-        <div key={i} className="grid gap-x-4 gap-y-0.5 px-4 py-2 sm:grid-cols-[minmax(120px,26%)_1fr]">
-          <dt className="font-mono text-xs break-all text-muted-foreground">{k}</dt>
-          <dd className="min-w-0"><Leaf value={v} links={links} /></dd>
-        </div>
-      ))}
+    <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(8rem,25%)_1fr]">
+      {fields.map(([k, v], i) => <Fragment key={i}><dt className="font-mono text-xs break-all text-muted-foreground">{k}</dt><dd className="min-w-0">{render(v)}</dd></Fragment>)}
     </dl>
   );
 }
 
 /**
- * The message, in one box of one size whatever it holds: a JSON tree, form fields or plain text under Body, the same
- * again as it was sent under Raw, and the request's headers. Long ones scroll inside the box.
+ * The message: a JSON tree, form fields or plain text under Body, the same again as it was sent under Raw, and the
+ * request's headers.
  */
 export function MessageCard({ m }: { m: MessageRecord }) {
   const format = formatOf(m);
@@ -54,61 +50,43 @@ export function MessageCard({ m }: { m: MessageRecord }) {
   ].filter(Boolean).join(" · ");
 
   const tabs: [Tab, string][] = [["body", "Body"], ["raw", "Raw"], ["headers", `Headers (${headers.length})`]];
-  const move = (e: React.KeyboardEvent, at: number, pre: string) => {
-    const next = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    const to = tabs[(next + tabs.length) % tabs.length][0];
-    setTab(to);
-    document.getElementById(`${pre}tab-${to}`)?.focus();
-  };
+  const copy = <CopyButton value={tab === "headers" ? headers.map(([k, v]) => `${k}: ${v}`).join("\n") : raw} label={tab === "headers" ? "headers" : "message"} size="sm" />;
 
-  const panel = (inFull: boolean) => (
-    <div role="tabpanel" id={`${inFull ? "full-" : ""}message-panel`} aria-labelledby={`${inFull ? "full-" : ""}tab-${tab}`} tabIndex={0} className={cn("min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset", inFull && "mx-auto w-full max-w-[1100px]")}>
-      {tab === "body" && format === "json" && <div className="p-2"><TreeBody entries={entries} data={data} query={query} links={links} /></div>}
-      {tab === "body" && format === "form" && <Fields fields={m.payload} links={links} />}
-      {tab === "body" && format === "text" && <p className="p-4 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{raw}</p>}
-      {tab === "raw" && <pre className="p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"><code>{raw}</code></pre>}
-      {tab === "headers" && (headers.length
-        ? <dl className="grid gap-x-4 gap-y-1.5 p-4 font-mono text-xs sm:grid-cols-[minmax(120px,26%)_1fr]">{headers.map(([k, v]) => <Fragment key={k}><dt className="break-all text-muted-foreground">{k}</dt><dd className="min-w-0 break-all">{v}</dd></Fragment>)}</dl>
-        : <p className="p-4 text-sm text-muted-foreground">No request headers were kept for this post.</p>)}
-    </div>
-  );
-
-  const bar = (inFull: boolean) => (
-    <>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5">
-        <div role="tablist" aria-label="Post view" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
-          {tabs.map(([id, label], at) => (
-            <button key={id} type="button" role="tab" id={`${inFull ? "full-" : ""}tab-${id}`} aria-selected={tab === id} aria-controls={`${inFull ? "full-" : ""}message-panel`} tabIndex={tab === id ? 0 : -1}
-              onClick={() => setTab(id)} onKeyDown={(e) => move(e, at, inFull ? "full-" : "")}
-              className={cn("h-6 cursor-pointer rounded-md px-2.5 text-xs max-md:h-9 font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50", tab === id && "bg-card text-foreground shadow-sm")}>{label}</button>
-          ))}
-        </div>
-        <p className="mr-auto min-w-0 flex-1 basis-40 truncate text-xs text-muted-foreground">{about}</p>
-        <CopyButton value={tab === "headers" ? headers.map(([k, v]) => `${k}: ${v}`).join("\n") : raw} label={tab === "headers" ? "headers" : "message"} size="sm" />
-        {!inFull && <Button type="button" variant="ghost" size="icon" aria-label="Open the post full screen" title="Open full screen" onClick={() => setFull(true)}><Maximize2 /></Button>}
-      </div>
-      {tab === "body" && format === "json" && <div className="border-b px-3 py-2"><Find value={query} onChange={setQuery} /></div>}
-    </>
+  const view = (
+    <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+      <TabsList aria-label="Post view">{tabs.map(([id, label]) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}</TabsList>
+      <TabsContent value="body">
+        {format === "json" && <div className="flex flex-col gap-2"><Find value={query} onChange={setQuery} /><TreeBody entries={entries} data={data} query={query} links={links} /></div>}
+        {format === "form" && <Pairs fields={m.payload} render={(v) => <Leaf value={v} links={links} />} />}
+        {format === "text" && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{raw}</p>}
+      </TabsContent>
+      <TabsContent value="raw"><pre className="font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]"><code>{raw}</code></pre></TabsContent>
+      <TabsContent value="headers">
+        {headers.length ? <Pairs fields={headers} render={(v) => <span className="font-mono text-xs break-all">{v}</span>} /> : <p className="text-muted-foreground">No request headers were kept for this post.</p>}
+      </TabsContent>
+    </Tabs>
   );
 
   return (
-    <section className="flex h-[clamp(380px,58vh,640px)] flex-col overflow-hidden rounded-[10px] border bg-card" aria-label="What it says">
-      {bar(false)}
-      {panel(false)}
+    <Card aria-label="What it says">
+      <CardHeader>
+        <CardTitle>Post</CardTitle>
+        <CardDescription>{about}</CardDescription>
+        <CardAction>{copy}<Button type="button" variant="ghost" size="icon-sm" aria-label="Open the post full screen" title="Open full screen" onClick={() => setFull(true)}><RiFullscreenLine /></Button></CardAction>
+      </CardHeader>
+      <CardContent>{!full && view}</CardContent>
       <Dialog.Root open={full} onOpenChange={setFull}>
         <Dialog.Portal>
-          <Dialog.Content className="fixed inset-0 z-50 flex flex-col bg-background text-sm text-foreground outline-none" aria-describedby={undefined}>
-            <div className="flex shrink-0 items-center gap-2 border-b bg-card px-2 py-2 sm:px-4">
-              <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close the full screen view"><X /></Button></Dialog.Close>
-              <Dialog.Title className="truncate font-semibold">Post</Dialog.Title>
+          <Dialog.Content className="fixed inset-0 z-50 flex flex-col gap-4 overflow-y-auto bg-background p-4 text-sm outline-none" aria-describedby={undefined}>
+            <div className="flex items-center gap-2">
+              <Dialog.Close asChild><Button variant="ghost" size="icon-sm" aria-label="Close the full screen view"><RiCloseLine /></Button></Dialog.Close>
+              <Dialog.Title className="flex-1 font-heading text-base font-medium">Post</Dialog.Title>
+              {copy}
             </div>
-            {bar(true)}
-            {panel(true)}
+            {view}
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-    </section>
+    </Card>
   );
 }

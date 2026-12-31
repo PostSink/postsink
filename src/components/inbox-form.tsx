@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -49,11 +48,11 @@ export function SenderSection({ d, set }: SectionProps) {
     <FieldGroup>
       <Field>
         <FieldLabel htmlFor="sender-domain">Send copies from</FieldLabel>
-        {isLoading ? <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading your domains…</div> : ready.length === 0 ? (
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
-            No domain has been tested with {d.forward_provider === "resend" ? "Resend" : "Cloudflare"} yet.
+        {isLoading ? <FieldDescription>Loading your domains…</FieldDescription> : ready.length === 0 ? (
+          <>
+            <FieldDescription>No domain has been tested with {d.forward_provider === "resend" ? "Resend" : "Cloudflare"} yet.</FieldDescription>
             <Button asChild size="sm" variant="outline"><Link to="/settings?tab=providers">Test a domain in Account settings</Link></Button>
-          </p>
+          </>
         ) : (
           <Select value={d.sender_domain} onValueChange={(v) => set({ sender_domain: v })}>
             <SelectTrigger id="sender-domain"><SelectValue placeholder="Choose a domain" /></SelectTrigger>
