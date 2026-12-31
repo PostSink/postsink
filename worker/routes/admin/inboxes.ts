@@ -63,7 +63,7 @@ inboxes.post("/inboxes", async (c) => {
   const have = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM mappings WHERE ${mine.sql}`).bind(...mine.args).first<{ n: number }>())?.n ?? 0;
   if (c.env.TENANT !== undefined && c.env.EXTENSION) {
     const plan = await c.env.EXTENSION.limits(c.env, c.env.TENANT);
-    if (have >= plan.inboxes) return err(c, 403, "plan_limit", `Your plan allows ${plan.inboxes} inboxes. Delete one you don't use to make another.`);
+    if (have >= plan.inboxes) return err(c, 403, "plan_limit", `Your plan allows ${plan.inboxes} categories. Delete one you don't use to make another.`);
   }
   input = await withDefaultEmail(c.env, input);
   const blocked = await checkForwarding(c, input);
