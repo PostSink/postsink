@@ -646,7 +646,7 @@ describe("an extension's own pieces", () => {
     await ensureSchema({ DB: d1, EXTENSION: extension } as unknown as Env);
     expect(raw.prepare("SELECT key, value FROM settings WHERE key LIKE '%schema_version' ORDER BY key").all()).toEqual([
       { key: "extension_schema_version", value: "1" },
-      { key: "schema_version", value: "25" },
+      { key: "schema_version", value: "26" },
     ]);
   });
 });

@@ -51,10 +51,11 @@ export const ACCOUNT_TABLES: Part[] = [
 
 /**
  * Core's tables that aren't moved: rate-limit counters (they run out within a day), the R2 clean-up list and the old email
- * tests (the deployment's, not an account's), and the shard map's own tables. Settings that aren't an account's (`u:<id>:…`)
+ * tests (the deployment's, not an account's), the shard map's own tables, and agents' keys (looked up
+ * before it is known whose they are, so they stay in the main database). Settings that aren't an account's (`u:<id>:…`)
  * stay too. A test checks every table is in one list or the other.
  */
-export const LEFT_BEHIND = ["rate_counters", "r2_trash", "email_tests", "shard_accounts", "shard_inboxes", "shard_dirty", "sqlite_sequence"];
+export const LEFT_BEHIND = ["rate_counters", "r2_trash", "email_tests", "shard_accounts", "shard_inboxes", "shard_dirty", "agent_keys", "sqlite_sequence"];
 
 /** How long requests that started before a switch-over have to finish writing to the old shard. */
 export const DRAIN_MS = 2 * 60_000;

@@ -4,6 +4,7 @@ import type { Extension } from "./extension";
 import { admin } from "./routes/admin";
 import { ingest } from "./routes/ingest";
 import { readApi } from "./routes/read";
+import { mcp } from "./routes/mcp";
 import { maybeRunMaintenance } from "./maintenance";
 import { sweepRelays } from "./sweep";
 import { takeRetries } from "./relay-queue";
@@ -27,6 +28,7 @@ export function createApp(extension?: Extension): Hono<{ Bindings: Env }> {
   app.route("/api/admin", admin);
   app.route("/v1", ingest);
   app.route("/v1/inbox", readApi);
+  app.route("/v1/mcp", mcp);
   // Browser notifications, for the owner or each account. Behind the admin sign-in, like everything under `/api/admin`.
   app.route("/api/admin/push", pushRoutes);
   extension?.routes?.(app);
@@ -89,6 +91,9 @@ export function createWorker(extension?: Extension) {
       // An inbox's short address on the dashboard's host: handled as its `/v1/in/` address, ahead of the dashboard's pages.
       url.pathname = inboxPath(url.pathname)!;
       request = new Request(url, request);
+    } else if (/^\/\.well-known\/(oauth-|openid-)/.test(url.pathname)) {
+      // An agent whose key is refused looks here for a way to sign in. There is none, and the dashboard's page isn't an answer.
+      return Response.json({ ok: false, error: { code: "not_found", message: "Not found" } }, { status: 404 });
     } else if (!isApiPath(url.pathname)) return extension?.page ? extension.page(request, extended(env)) : env.ASSETS.fetch(request);
     try {
       await ensureSchema(extended(env));
