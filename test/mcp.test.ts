@@ -9,6 +9,7 @@ import { MAX_AGENT_KEYS } from "../worker/agent-keys";
 import { toolList } from "../worker/agent-tools";
 import { CALLS_PER_MINUTE, LEGACY, MODERN } from "../worker/routes/mcp";
 import { migrate } from "../worker/schema";
+import { ACCOUNT_TABLES } from "../worker/shard-move";
 import type { Env } from "../worker/env";
 import type { Extension } from "../worker/extension";
 import { sqliteD1 } from "./helpers/d1";
@@ -256,5 +257,79 @@ describe("setting the inbox up", () => {
     expect((await api(`/agent-keys/${(await api("/agent-keys")).body.keys[0].id}`, "DELETE")).status).toBe(200);
     w.state.off = true;
     expect((await w.rpc(await w.keyFor("ada").catch(() => "") || bobKey, { jsonrpc: "2.0", id: 1, method: "ping" })).status).toBe(401);
+  });
+});
+
+describe("breaking into someone else's inbox", () => {
+  it("fails with every tool that takes an id, and leaves no trace", async () => {
+    const w = await world();
+    const ada = w.agent(await w.keyFor("ada")), bob = w.agent(await w.keyFor("bob"));
+    const setUp = async (go: typeof ada, tag: string) => {
+      const category = (await go("create_category", { name: `${tag} category` })).out.id as string;
+      const made = (await go("add_source", { type: "key", name: `${tag} source` })).out;
+      const relay = (await go("add_relay", { type: "slack", name: `${tag} relay`, config: { url: SLACK } })).out.id as string;
+      const rule = (await go("create_rule", { stage: "categorize", name: `${tag} rule`, match_type: "everything", action: { type: "label", category_ids: [category] } })).out.id as string;
+      return { category, source: made.source.id as string, key: made.api_key as string, relay, rule };
+    };
+    const hers = await setUp(ada, "ada"), his = await setUp(bob, "bob");
+    const { inbox } = (await w.api("/inbox")).body;
+    expect((await w.request(`/v1/in/${inbox.short}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${hers.key}` }, body: JSON.stringify({ title: "ada secret" }) })).status).toBe(201);
+    const all = (who: string) => JSON.stringify(ACCOUNT_TABLES.map((p) => w.raw.prepare(`SELECT * FROM ${p.table} WHERE ${p.rows(p.table, "?1")} ORDER BY ${p.key.join(", ")}`).all(who)));
+    const before = all("ada");
+    expect(before).toContain("ada secret");
+    const sent = w.net.calls.length;
+
+    const label = { type: "label", category_ids: [hers.category] }, route = { type: "route_to", target_ids: [hers.relay] };
+    const one = [{ field: "raw", op: "exists" }];
+    const attacks: [string, Record<string, unknown>][] = [
+      ["update_category", { category_id: hers.category, name: "x" }], ["delete_category", { category_id: hers.category }],
+      ["add_source", { type: "key", name: "x", category_id: hers.category }],
+      ["update_source", { source_id: hers.source, enabled: false }], ["delete_source", { source_id: hers.source }],
+      ["create_rule", { stage: "categorize", name: "x", conditions: one, action: label }], ["create_rule", { stage: "relay", name: "x", match_type: "everything", action: route }],
+      ["create_rule", { stage: "categorize", name: "x", conditions: one, action: { type: "spam" }, source_ids: [hers.source] }],
+      ["update_rule", { rule_id: hers.rule, enabled: false }], ["update_rule", { rule_id: his.rule, action: label }], ["update_rule", { rule_id: his.rule, source_ids: [hers.source] }],
+      ["delete_rule", { rule_id: hers.rule }], ["apply_rule", { rule_id: hers.rule }], ["reorder_rules", { stage: "categorize", rule_ids: [hers.rule] }],
+      ["update_relay", { relay_id: hers.relay, enabled: false }], ["delete_relay", { relay_id: hers.relay }], ["test_relay", { relay_id: hers.relay }],
+      ["test_rule", { conditions: [{ field: "raw", op: "contains", value: "secret" }], source_ids: [hers.source] }],
+      // Naming the inbox itself, or slipping past the path.
+      ["update_inbox", { id: inbox.id, name: "x" }], ["update_inbox", { inbox_id: inbox.id, name: "x" }], ["get_setup", { inbox_id: inbox.id }],
+      ["delete_rule", { rule_id: `../../${inbox.id}/rules/${hers.rule}` }], ["delete_rule", { rule_id: `..%2f..%2f${inbox.id}` }], ["update_relay", { relay_id: "..", enabled: false }],
+    ];
+    // Whoever adds a tool that takes an id has to add it here.
+    const takesId = toolList.filter((t) => /_ids?"/.test(JSON.stringify((t.inputSchema as { properties?: unknown }).properties ?? {}))).map((t) => t.name);
+    expect(takesId.filter((name) => !attacks.some(([n]) => n === name))).toEqual([]);
+
+    for (const [name, args] of attacks) {
+      const r = await bob(name, args);
+      expect(r.text, name).not.toMatch(/ada /);
+      // These two answer as they would for an id that never was: with nothing.
+      if (name === "test_rule") expect(r.out.results).toEqual([]);
+      else if (!/^delete_(rule|relay)$/.test(name)) expect(r.failed, `${name} ${JSON.stringify(args)}: ${r.text}`).toBe(true);
+    }
+    expect(all("ada")).toBe(before);
+    expect(w.net.calls.length).toBe(sent);
+    // What Bob may do lands on Bob alone.
+    expect((await bob("update_inbox", { name: "Bob's", status: "paused" })).failed).toBe(false);
+    expect(all("ada")).toBe(before);
+  });
+
+  it("isn't left open by a key made before the owner locked everyone out", async () => {
+    internet();
+    const { d1 } = sqliteD1();
+    await migrate(d1);
+    const env = { DB: d1, EMAIL: { send: vi.fn() } } as unknown as Env;
+    const { request, as } = client(createApp(), env);
+    const enter = async (path: string, body: unknown, cookie = "") => { const r = await request(`/api/admin${path}`, { method: "POST", headers: { origin: ORIGIN, cookie, "content-type": "application/json" }, body: JSON.stringify(body) }); expect(r.status, path).toBe(200); return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "); };
+    const works = async (key: string) => (await request("/v1/mcp", { method: "POST", headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) })).status;
+    let cookie = await enter("/setup", { password: "first-long-Passw0rd-1" });
+    const key = (await as(cookie)("/agent-keys", "POST", {})).body.agent_key;
+    expect(await works(key)).toBe(200);
+    cookie = await enter("/sign-out-everywhere", {}, cookie);
+    expect(await works(key)).toBe(401);
+    const next = (await as(cookie)("/agent-keys", "POST", {})).body.agent_key;
+    expect(await works(next)).toBe(200);
+    const { changePassword } = await import("../worker/auth");
+    await changePassword(env, "x");
+    expect(await works(next)).toBe(401);
   });
 });

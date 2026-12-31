@@ -55,7 +55,7 @@ function Profile({ plan, everywhere }: { plan?: string; everywhere: boolean }) {
 function SignOutEverywhere() {
   const [busy, setBusy] = useState(false);
   const run = async () => {
-    if (!window.confirm("Sign out on every other device? This one stays signed in.")) return;
+    if (!window.confirm("Sign out on every other device? This one stays signed in. Agent keys stop working.")) return;
     setBusy(true);
     try {
       await api("/sign-out-everywhere", { method: "POST", body: {} });
@@ -68,7 +68,7 @@ function SignOutEverywhere() {
   };
   return (
     <Row>
-      <About title="Sign out everywhere">Every other phone and browser that is signed in has to sign in again.</About>
+      <About title="Sign out everywhere">Every other phone and browser that is signed in has to sign in again, and agent keys stop working.</About>
       <Button variant="outline" onClick={run} disabled={busy}>{busy && <Spinner />}Sign out others</Button>
     </Row>
   );

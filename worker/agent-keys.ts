@@ -33,6 +33,14 @@ export async function revokeAgentKey(env: Env, id: string): Promise<boolean> {
   return (await mainDb(env).prepare("DELETE FROM agent_keys WHERE id = ? AND account_id = ?").bind(id, owner(env)).run()).meta.changes > 0;
 }
 
+/**
+ * Takes back every key of an account ('' without accounts). Whoever got in for a moment could have made one, so what locks them out
+ * (a new password, signing out everywhere) has to end the keys along with the sessions.
+ */
+export async function revokeAllAgentKeys(env: Env, accountId: string): Promise<void> {
+  await mainDb(env).prepare("DELETE FROM agent_keys WHERE account_id = ?").bind(accountId).run();
+}
+
 export interface FoundKey { id: string; account_id: string; last_used_at: number | null }
 
 /** Whose key this is, or null when it is nobody's. */

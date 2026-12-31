@@ -158,7 +158,7 @@ Then ask for what you want: "Add my site example.com, file GitHub issues under B
 - **It can't** read, send or delete posts, sign in, buy anything, or make keys. Trying a rule does show it the titles and some field values of the latest 20 posts. Lowering how long posts are kept deletes older ones.
 - A new source's key or secret is in the answer the agent gets, once, so that it can put it where it belongs.
 - A drop rule has to be confirmed, as in the dashboard: what it matches is never saved.
-- A key works until you revoke it, is stored only as a hash, and may make 120 requests a minute. It goes in a header, so apps that can only connect by signing in (OAuth), such as claude.ai's connectors, can't use it yet.
+- A key works until you revoke it, change your password or sign out everywhere. It is stored only as a hash, and may make 120 requests a minute. It goes in a header, so apps that can only connect by signing in (OAuth), such as claude.ai's connectors, can't use it yet.
 
 ## What you get
 

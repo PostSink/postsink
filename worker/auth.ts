@@ -7,6 +7,7 @@ import { validateNewPassword, verifyPassword } from "./password";
 import type { SessionInfo } from "../shared/types";
 import { VERSION } from "./env";
 import { accountEnv } from "./shards";
+import { revokeAllAgentKeys } from "./agent-keys";
 
 const COOKIE = "cmfr_session";
 const SESSION_TTL_S = 60 * 60 * 24 * 7;
@@ -68,6 +69,7 @@ export async function claimPassword(env: Env, hash: string): Promise<boolean> {
 
 export async function changePassword(env: Env, hash: string): Promise<void> {
   await setSetting(env, PASSWORD_KEY, hash);
+  await revokeAllAgentKeys(env, "");
 }
 
 // ---- password sessions ---------------------------------------------------------------------
@@ -104,6 +106,7 @@ export async function endAllSessions(c: Context<{ Bindings: Env }>): Promise<voi
   await setSetting(c.env, EPOCH_KEY, crypto.randomUUID());
   // Browsers that were signed in were signed out with it: they register again when they sign in.
   await c.env.DB.prepare("DELETE FROM push_subscriptions WHERE user_id = ''").run();
+  await revokeAllAgentKeys(c.env, "");
   await issueSession(c);
 }
 
