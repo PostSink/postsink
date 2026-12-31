@@ -13,9 +13,9 @@ export async function markSpam(env: Env, ids: string[]): Promise<number> {
   let moved = 0;
   for (const part of slices(ids)) {
     const res = await env.DB.prepare(
-      `UPDATE messages SET status = 'filtered', archived_at = NULL, error_code = 'marked_spam', error_message = 'Marked as spam in the dashboard' WHERE status = 'received' AND id IN (${marks(part)})`,
-    ).bind(...part).run();
-    moved += res.meta.changes;
+      `UPDATE messages SET status = 'filtered', archived_at = NULL, error_code = 'marked_spam', error_message = 'Marked as spam in the dashboard' WHERE status = 'received' AND id IN (${marks(part)}) RETURNING id`,
+    ).bind(...part).all();
+    moved += res.results.length; // not meta.changes, which counts what triggers write too
     // Nothing in Spam is relayed, now or if it comes back out.
     await env.DB.prepare(`UPDATE relay_jobs SET next_attempt_at = NULL, state = CASE state WHEN 'pending' THEN 'held' ELSE state END WHERE message_id IN (${marks(part)})`).bind(...part).run();
   }

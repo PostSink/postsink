@@ -207,8 +207,8 @@ export async function listInboxesWithStats(env: Env, opts: { totals?: boolean } 
   const mine = ownedBy(env, "mp.user_id");
   const theirs = ownedMessages(env);
   const total = opts.totals ? "(SELECT COUNT(*) FROM messages m INDEXED BY idx_messages_mapping_created WHERE m.mapping_id = mp.id AND m.status = 'received' AND m.trashed_at IS NULL)" : "NULL";
-  const rows = (
-    await env.DB.prepare(
+  const [{ results: rows }, { results: dest }] = await Promise.all([
+    env.DB.prepare(
       `SELECT mp.*,
          ${total} AS stat_total,
          ${capped("idx_messages_unread_inbox", "m.read_at IS NULL AND m.status = 'received' AND m.archived_at IS NULL AND m.trashed_at IS NULL")} AS stat_unread,
@@ -217,11 +217,9 @@ export async function listInboxesWithStats(env: Env, opts: { totals?: boolean } 
          ${capped("idx_messages_failed", "m.relay_failed = 1 AND m.status = 'received' AND m.trashed_at IS NULL")} AS stat_relay_failed,
          (SELECT m.created_at FROM messages m INDEXED BY idx_messages_mapping_created WHERE m.mapping_id = mp.id AND m.status = 'received' AND m.trashed_at IS NULL ORDER BY m.created_at DESC LIMIT 1) AS stat_last_at
        FROM mappings mp WHERE ${mine.sql} ORDER BY mp.created_at ASC`,
-    ).bind(...mine.args).all<InboxRow & { stat_total: number | null; stat_unread: number; stat_spam: number; stat_forward_failed: number; stat_relay_failed: number; stat_last_at: number | null }>()
-  ).results;
-  const dest = (
-    await env.DB.prepare(`SELECT mapping_id, COUNT(*) AS n, SUM(last_status = 'failed') AS failed FROM destinations WHERE enabled = 1 AND ${theirs.sql} GROUP BY mapping_id`).bind(...theirs.args).all<{ mapping_id: string; n: number; failed: number }>()
-  ).results;
+    ).bind(...mine.args).all<InboxRow & { stat_total: number | null; stat_unread: number; stat_spam: number; stat_forward_failed: number; stat_relay_failed: number; stat_last_at: number | null }>(),
+    env.DB.prepare(`SELECT mapping_id, COUNT(*) AS n, SUM(last_status = 'failed') AS failed FROM destinations WHERE enabled = 1 AND ${theirs.sql} GROUP BY mapping_id`).bind(...theirs.args).all<{ mapping_id: string; n: number; failed: number }>(),
+  ]);
   return rows.map(({ stat_total, stat_unread, stat_spam, stat_forward_failed, stat_relay_failed, stat_last_at, ...r }) => {
     const d = dest.find((x) => x.mapping_id === r.id);
     return {

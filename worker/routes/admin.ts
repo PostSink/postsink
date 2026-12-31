@@ -52,6 +52,8 @@ admin.use("/inboxes/:id/*", async (c, next) => {
 });
 admin.use("/messages/:id/*", async (c, next) => {
   const id = c.req.param("id") ?? "";
+  // Reading one message looks for it among the account's own by itself; asking first would only make opening it slower.
+  if (c.req.method === "GET" && new URL(c.req.url).pathname.endsWith(`/messages/${id}`)) return next();
   if (c.env.TENANT !== undefined && id !== "bulk" && id !== "read-all" && (await ownMessageIds(c.env, [id])).length === 0) return err(c, 404, "not_found", "Message not found");
   await next();
 });

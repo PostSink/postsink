@@ -1,7 +1,7 @@
 // The account's one inbox. It is made by itself the first time it is asked for, with an address and nothing that may post to it yet.
 
 import type { Env } from "./env";
-import { DEFAULT_SUBJECT, forgetMissing, getInboxById, ownedBy, type InternalInbox } from "./inboxes";
+import { DEFAULT_SUBJECT, forgetMissing, getInboxById, ownedBy, rowToInbox, type InboxRow, type InternalInbox } from "./inboxes";
 import { claimAddress, claimNewAddress, releaseAddress } from "./shards";
 import { newShortAddress } from "./address";
 import { uuid } from "./crypto";
@@ -26,8 +26,8 @@ export async function freshShort(env: Env): Promise<string> {
 
 export async function getOne(env: Env): Promise<InternalInbox | null> {
   const mine = ownedBy(env);
-  const row = await env.DB.prepare(`SELECT id FROM mappings WHERE one = 1 AND ${mine.sql} LIMIT 1`).bind(...mine.args).first<{ id: string }>();
-  return row ? getInboxById(env, row.id) : null;
+  const row = await env.DB.prepare(`SELECT * FROM mappings WHERE one = 1 AND ${mine.sql} LIMIT 1`).bind(...mine.args).first<InboxRow>();
+  return row ? rowToInbox(row) : null;
 }
 
 export async function ensureOne(env: Env): Promise<InternalInbox> {

@@ -14,8 +14,7 @@ const colorOf = (c: string): CategoryColor => CATEGORY_COLORS.find((x) => x === 
 
 export async function listCategories(env: Env, inboxId: string): Promise<Category[]> {
   const rows = (await env.DB.prepare(
-    `SELECT c.*, (SELECT COUNT(*) FROM (SELECT 1 FROM message_categories mc CROSS JOIN messages m ON m.id = mc.message_id
-       WHERE mc.category_id = c.id AND m.read_at IS NULL AND m.status = 'received' AND m.archived_at IS NULL AND m.trashed_at IS NULL LIMIT ${STAT_CAP})) AS unread
+    `SELECT c.*, (SELECT COUNT(*) FROM (SELECT 1 FROM message_categories mc INDEXED BY idx_message_categories_unread WHERE mc.category_id = c.id AND mc.unread = 1 LIMIT ${STAT_CAP})) AS unread
      FROM categories c WHERE c.inbox_id = ? ORDER BY c.position, c.created_at, c.rowid`,
   ).bind(inboxId).all<CategoryRow>()).results;
   return rows.map((r) => ({ id: r.id, name: r.name, color: colorOf(r.color), created_at: r.created_at, unread: r.unread }));
@@ -66,6 +65,10 @@ export async function recategorize(env: Env, ids: string[], add: string[], remov
   ).bind(plus, ...cats.args, these, ...msgs.args));
   if (writes.length) await env.DB.batch(writes);
 }
+
+/** SQL for the ids of the categories message `m` is in, as JSON: `categoriesOf` as part of the query that reads the message. */
+export const categoriesSql = (m: string) =>
+  `(SELECT json_group_array(category_id) FROM (SELECT mc.category_id FROM message_categories mc JOIN categories c ON c.id = mc.category_id WHERE mc.message_id = ${m}.id ORDER BY c.position, c.created_at))`;
 
 /** The categories each of these messages is in. */
 export async function categoriesOf(env: Env, messageIds: string[]): Promise<Map<string, string[]>> {

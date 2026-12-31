@@ -11,11 +11,11 @@ import { emptyOwnTrash, setTrashed } from "../../trashed";
 import { EMAIL_RELAY, availableRelays, canForward, originalFor, retryByHand } from "../../relays";
 import { loadForRelay } from "../../messages";
 import { asSource, ownSources } from "../../sources";
-import { categoriesOf, categoryIds, listCategories, recategorize } from "../../categories";
+import { categoriesOf, categoriesSql, categoryIds, listCategories, recategorize } from "../../categories";
 import { similarTo } from "../../similar";
 import { getOne } from "../../one";
 import { MissingBodyError } from "../../bodies";
-import { emailStateSql, jobsFor, withJobs } from "../../relay-state";
+import { emailStateSql, jobsSql, withJobs, type Job } from "../../relay-state";
 import { parseHeaders } from "../../stored";
 import { pageThatFits, storedPreview, viewRow, SOURCE_COLUMNS, type SourceRow } from "../../view";
 import { previewOf } from "../../storage";
@@ -26,7 +26,7 @@ export const messages = new Hono<{ Bindings: Env }>();
 type MessageRow = SourceRow & {
   id: string; inbox_id: string; read_at: number | null; starred: number; archived_at: number | null; trashed_at: number | null;
   error_message: string | null; forward_status: MessageRecord["forward_status"]; forward_to: string; forward_error_code: string | null; forward_error_message: string | null;
-  forward_held: number; deliveries: string;
+  forward_held: number; deliveries: string; jobs: string; filed: string;
   email_id: string | null; visitor_hash: string | null; country: string | null; origin: string | null; user_agent: string | null;
   duration_ms: number | null; source_id: string | null; created_at: number; inbox_name?: string; inbox_slug?: string; inbox_kind?: MessageRecord["inbox_kind"];
 };
@@ -34,7 +34,8 @@ type MessageRow = SourceRow & {
 const MESSAGE_COLUMNS =
   "m.id, m.mapping_id AS inbox_id, m.status, m.is_test, m.read_at, m.starred, m.archived_at, m.trashed_at, m.error_code, m.error_message, m.subject, m.reply_to, m.payload, " +
   "m.headers, m.body, m.body_gz, m.body_key, m.body_size, m.forward_status, m.forward_to, m.forward_error_code, m.forward_error_message, m.forward_held, m.deliveries, m.email_id, m.visitor_hash, m.country, m.origin, m.user_agent, " +
-  "m.auth_via, m.content_type, m.event, m.duration_ms, m.source_id, m.created_at, mp.name AS inbox_name, mp.slug AS inbox_slug, mp.kind AS inbox_kind";
+  "m.auth_via, m.content_type, m.event, m.duration_ms, m.source_id, m.created_at, mp.name AS inbox_name, mp.slug AS inbox_slug, mp.kind AS inbox_kind, " +
+  `${jobsSql("m")} AS jobs, ${categoriesSql("m")} AS filed`;
 const MESSAGE_FROM = "FROM messages m JOIN mappings mp ON mp.id = m.mapping_id";
 
 /** Every inbox by id, for reading messages (which needs each one's own settings). */
@@ -44,26 +45,30 @@ async function allInboxes(env: Env): Promise<Map<string, InternalInbox>> {
   return new Map(rows.map((r) => [r.id, rowToInbox(r)]));
 }
 
+/** What messages are shown with, whichever they are, so it is read at the same time as them: a trip to D1 costs more than the query does. */
+async function surroundings(env: Env) {
+  const [inboxes, sources] = await Promise.all([allInboxes(env), ownSources(env)]);
+  return { inboxes, sources };
+}
+
 /** Stored rows as the messages the API shows. `preview` shortens long fields (lists). */
-async function toRecords(env: Env, rows: MessageRow[], opts: { preview?: boolean; headers?: boolean } = {}): Promise<MessageRecord[]> {
-  if (!rows.length) return [];
+async function toRecords(env: Env, rows: MessageRow[], { inboxes, sources }: Awaited<ReturnType<typeof surroundings>>, opts: { preview?: boolean; headers?: boolean } = {}): Promise<MessageRecord[]> {
   const parse = <T>(s: string, fallback: T): T => { try { return JSON.parse(s) as T; } catch { return fallback; } };
-  const ids = rows.map((r) => r.id);
-  const [inboxes, jobs, sources, filed] = await Promise.all([allInboxes(env), jobsFor(env, ids), ownSources(env), categoriesOf(env, ids)]);
-  return Promise.all(rows.map(async (r) => {
-    const { read_at, archived_at, trashed_at, headers, body: _body, body_gz: _gz, body_key: _key, body_size: _size, payload_gz: _packed, ...rest } = r;
+  // An inbox made or deleted between the two queries: its messages are on the next page load.
+  return Promise.all(rows.filter((r) => inboxes.has(r.inbox_id)).map(async (r) => {
+    const { jobs, filed, read_at, archived_at, trashed_at, headers, body: _body, body_gz: _gz, body_key: _key, body_size: _size, payload_gz: _packed, ...rest } = r;
     void _body; void _gz; void _key; void _size; void _packed;
     const source = sources.get(r.source_id ?? "");
     const inbox = asSource(inboxes.get(r.inbox_id)!, source, r.auth_via);
     const view = (opts.preview ? storedPreview(r) : null) ?? (await viewRow(env, r, inbox));
     return {
       ...rest,
-      inbox_name: inbox.name, inbox_kind: inbox.kind, source_type: source?.type ?? null, categories: filed.get(r.id) ?? [],
+      inbox_name: inbox.name, inbox_kind: inbox.kind, source_type: source?.type ?? null, categories: parse<string[]>(filed, []),
       ...(opts.headers ? { headers: parseHeaders(headers) } : {}),
       subject: view.subject, reply_to: view.reply_to, content_type: view.content_type, event: view.event,
       payload: opts.preview ? previewOf(view.fields) : view.fields,
       archived: archived_at !== null, trashed: trashed_at !== null, trashed_at, is_test: !!r.is_test, read: read_at !== null, starred: !!r.starred,
-      ...withJobs({ forward_status: r.forward_status, forward_to: parse<string[]>(r.forward_to, []), forward_held: !!r.forward_held, forward_error_code: r.forward_error_code, forward_error_message: r.forward_error_message, deliveries: parse<MessageRecord["deliveries"]>(r.deliveries, []) }, jobs.get(r.id)),
+      ...withJobs({ forward_status: r.forward_status, forward_to: parse<string[]>(r.forward_to, []), forward_held: !!r.forward_held, forward_error_code: r.forward_error_code, forward_error_message: r.forward_error_message, deliveries: parse<MessageRecord["deliveries"]>(r.deliveries, []) }, parse<Job[]>(jobs, [])),
     };
   }));
 }
@@ -94,7 +99,7 @@ function folderOf(folder: string, unread: boolean): { index: string; where: (m: 
     case "spam": return { index: "idx_messages_spam", where: (m) => [spamOf(m), live(m), ...read(m)] };
     case "starred": return { index: "idx_messages_starred", where: (m) => [...received(m), `${m}.starred = 1`, ...read(m)] };
     case "failed": return { index: "idx_messages_failed", where: (m) => [...received(m), `${m}.relay_failed = 1`, ...read(m)] };
-    case "archived": return { index: "idx_messages_mapping_created", where: (m) => [...received(m), `${m}.archived_at IS NOT NULL`, ...read(m)] };
+    case "archived": return { index: "idx_messages_archived", where: (m) => [...received(m), `${m}.archived_at IS NOT NULL`, ...read(m)] };
     case "all": return { index: "idx_messages_mapping_created", where: (m) => [...received(m), ...read(m)] };
     // Spam and accepted messages alike, whatever was done to them before they were deleted.
     case "trash": return { index: "idx_messages_trash", where: (m) => [`${m}.trashed_at IS NOT NULL`, ...read(m)] };
@@ -114,7 +119,9 @@ function folderOf(folder: string, unread: boolean): { index: string; where: (m: 
  */
 messages.get("/messages", async (c) => {
   const q = c.req.query();
-  const { index, where } = folderOf(q.folder ?? "inbox", q.unread === "1");
+  const { index: folderIndex, where } = folderOf(q.folder ?? "inbox", q.unread === "1");
+  // One source's posts have an index too, for the lists that would otherwise walk the whole inbox looking for them.
+  const index = q.source && folderIndex === "idx_messages_mapping_created" ? "idx_messages_source" : folderIndex;
   const limit = Math.min(100, Math.max(1, Number(q.limit ?? 25) || 25));
   const term = q.search || null;
   const before = q.before ? Number(q.before) : null;
@@ -132,36 +139,42 @@ messages.get("/messages", async (c) => {
     const mine = ownedBy(c.env, `${mp}.user_id`);
     return q.inbox ? { sql: `${mine.sql} AND ${mp}.id = ?`, args: [...mine.args, q.inbox] } : mine;
   };
-  const answer = async (rows: MessageRow[]) => {
+  const answer = async (query: D1PreparedStatement) => {
+    const [{ results: rows }, around] = await Promise.all([query.all<MessageRow>(), surroundings(c.env)]);
     // A row with a preview is listed from it, so its body in the bucket costs this page nothing.
     const kept = rows.slice(0, Math.min(limit, pageThatFits(rows.map((r) => (storedPreview(r) ? { body: r.payload, body_gz: 0 } : r)))));
-    const page = await toRecords(c.env, kept, { preview: true });
-    return c.json({ ok: true, messages: page, next_before: rows.length > page.length ? page[page.length - 1].created_at : null });
+    const page = await toRecords(c.env, kept, around, { preview: true });
+    return c.json({ ok: true, messages: page, next_before: rows.length > kept.length ? kept[kept.length - 1].created_at : null });
   };
   if (q.category) {
     // Read through the category's own index, newest first, so it costs what the category holds and not what the inbox does.
     const [mine, these] = [inboxes("mp"), matching("m")];
     const page = before === null ? { sql: "", args: [] } : { sql: " AND mc.at < ?", args: [before] };
-    return answer((await c.env.DB.prepare(
-      `SELECT ${MESSAGE_COLUMNS} FROM message_categories mc INDEXED BY idx_message_categories_list CROSS JOIN messages m ON m.id = mc.message_id CROSS JOIN mappings mp ON mp.id = m.mapping_id
-       WHERE mc.category_id = ?${page.sql} AND ${mine.sql} AND ${these.sql} ORDER BY mc.at DESC LIMIT ?`,
-    ).bind(q.category, ...page.args, ...mine.args, ...these.args, limit + 1).all<MessageRow>()).results);
+    // Its unread posts have an index of their own (schema.ts, version 27).
+    const unread = folderIndex === "idx_messages_unread_inbox";
+    return answer(c.env.DB.prepare(
+      `SELECT ${MESSAGE_COLUMNS} FROM message_categories mc INDEXED BY ${unread ? "idx_message_categories_unread" : "idx_message_categories_list"} CROSS JOIN messages m ON m.id = mc.message_id CROSS JOIN mappings mp ON mp.id = m.mapping_id
+       WHERE mc.category_id = ?${unread ? " AND mc.unread = 1" : ""}${page.sql} AND ${mine.sql} AND ${these.sql} ORDER BY mc.at DESC LIMIT ?`,
+    ).bind(q.category, ...page.args, ...mine.args, ...these.args, limit + 1));
   }
   const [outer, inner, floorOf, floorIn] = [matching("m"), inboxes("mp"), matching("x"), inboxes("p")];
   const floor = `(SELECT MAX(c) FROM (SELECT (SELECT x.created_at FROM messages x INDEXED BY ${index} WHERE x.mapping_id = p.id AND ${floorOf.sql} ORDER BY x.created_at DESC LIMIT 1 OFFSET ?) AS c FROM mappings p WHERE ${floorIn.sql}))`;
   const sql = `SELECT ${MESSAGE_COLUMNS} FROM mappings mp CROSS JOIN messages m INDEXED BY ${index}
     WHERE m.mapping_id = mp.id AND ${inner.sql} AND ${outer.sql} AND m.created_at >= COALESCE(${floor}, 0)
     ORDER BY m.created_at DESC LIMIT ?`;
-  const rows = (await c.env.DB.prepare(sql).bind(...inner.args, ...outer.args, ...floorOf.args, limit, ...floorIn.args, limit + 1).all<MessageRow>()).results;
-  return answer(rows);
+  return answer(c.env.DB.prepare(sql).bind(...inner.args, ...outer.args, ...floorOf.args, limit, ...floorIn.args, limit + 1));
 });
 
 messages.get("/messages/:id", async (c) => {
   const mine = ownedBy(c.env, "mp.user_id");
-  const r = await c.env.DB.prepare(`SELECT ${MESSAGE_COLUMNS}, m.payload_gz ${MESSAGE_FROM} WHERE m.id = ? AND ${notHeld("m")} AND ${mine.sql}`).bind(c.req.param("id"), ...mine.args).first<MessageRow>();
-  if (!r) return err(c, 404, "not_found", "Message not found");
-  const [message] = await toRecords(c.env, [r], { headers: true });
-  return c.json({ ok: true, message, delivery_log: await deliveryLogs(c.env, r.id) });
+  const id = c.req.param("id");
+  // All asked at once. The log is only looked at once the message has turned out to be the account's own.
+  const [r, around, log] = await Promise.all([
+    c.env.DB.prepare(`SELECT ${MESSAGE_COLUMNS}, m.payload_gz ${MESSAGE_FROM} WHERE m.id = ? AND ${notHeld("m")} AND ${mine.sql}`).bind(id, ...mine.args).first<MessageRow>(),
+    surroundings(c.env), deliveryLogs(c.env, id),
+  ]);
+  const [message] = r ? await toRecords(c.env, [r], around, { headers: true }) : [];
+  return message ? c.json({ ok: true, message, delivery_log: log }) : err(c, 404, "not_found", "Message not found");
 });
 
 /** Mark read/unread, star/unstar, archive, or move into and out of Spam. */

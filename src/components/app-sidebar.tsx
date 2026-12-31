@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/sidebar";
 import { BrandMark } from "@/components/brand-mark";
 import { CategoryDialog, CategoryDot } from "@/components/category";
-import { countLabel, useBox, useInboxes, useInstance } from "@/lib/api";
+import { countLabel, useAhead, useBox, useInboxes, useInstance, type MessageFilters } from "@/lib/api";
 import { pathFor, readPath, SETTINGS_PATH, type View } from "@/lib/scope";
 
 export const BRAND = "PostSink";
@@ -18,12 +18,13 @@ export const BRAND = "PostSink";
 export const MAIL_TITLES: Record<Exclude<View, "insights">, string> = { messages: "All Posts", starred: "Starred", archived: "Archived", spam: "Spam", trash: "Trash", failed: "Relay failed" };
 const FOLDERS: [Exclude<View, "insights">, RemixiconComponentType][] = [["messages", RiInboxLine], ["starred", RiStarLine], ["archived", RiArchiveLine], ["spam", RiSpamLine], ["trash", RiDeleteBinLine], ["failed", RiAlertLine]];
 
-function NavItem({ to, name, icon, active, count = 0, ...rest }: { to: string; name: string; icon: React.ReactNode; active: boolean; count?: number } & { "data-tour"?: string }) {
+function NavItem({ to, name, icon, active, count = 0, list, ...rest }: { to: string; name: string; icon: React.ReactNode; active: boolean; count?: number; list?: MessageFilters } & { "data-tour"?: string }) {
   const { isMobile } = useSidebar();
+  const ahead = useAhead({ list });
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild size={isMobile ? "lg" : "default"} isActive={active} tooltip={count ? `${name}, ${countLabel(count)}` : name}>
-        <Link to={to} aria-current={active ? "page" : undefined} aria-label={count ? `${name}, ${count}` : name} {...rest}>{icon}<span>{name}</span></Link>
+        <Link to={to} aria-current={active ? "page" : undefined} aria-label={count ? `${name}, ${count}` : name} {...ahead} {...rest}>{icon}<span>{name}</span></Link>
       </SidebarMenuButton>
       {count > 0 && <SidebarMenuBadge aria-hidden>{countLabel(count)}</SidebarMenuBadge>}
     </SidebarMenuItem>
@@ -67,7 +68,7 @@ export function AppSidebar() {
         <SidebarGroup role="navigation" aria-label="Folders" data-tour="folders">
           <SidebarGroupContent>
             <SidebarMenu>
-              {FOLDERS.map(([view, Icon]) => <NavItem key={view} to={pathFor(view)} name={MAIL_TITLES[view]} icon={<Icon />} active={view === here.view && !here.category} count={counts[view]} />)}
+              {FOLDERS.map(([view, Icon]) => <NavItem key={view} to={pathFor(view)} name={MAIL_TITLES[view]} icon={<Icon />} active={view === here.view && !here.category} count={counts[view]} list={{ folder: view === "messages" ? "inbox" : view }} />)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -76,7 +77,7 @@ export function AppSidebar() {
           {!readOnly && <SidebarGroupAction aria-label="New category" title="New category" onClick={() => setAdding(true)}><RiAddLine /></SidebarGroupAction>}
           <SidebarGroupContent>
             <SidebarMenu>
-              {categories.map((c) => <NavItem key={c.id} to={pathFor("messages", c.id)} name={c.name} icon={<CategoryDot color={c.color} />} active={here.view !== "insights" && c.id === here.category} count={c.unread} />)}
+              {categories.map((c) => <NavItem key={c.id} to={pathFor("messages", c.id)} name={c.name} icon={<CategoryDot color={c.color} />} active={here.view !== "insights" && c.id === here.category} count={c.unread} list={{ category: c.id, folder: "inbox" }} />)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

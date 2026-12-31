@@ -22,6 +22,7 @@ const CHECKED = /^\/(?:inboxes|messages)\/:id(?:\/|$)/;
 const FILTERS_ITSELF: Record<string, string> = {
   "GET /inboxes": "listInboxesWithStats filters with ownedBy",
   "POST /inboxes": "counts with ownedBy and writes the new inbox with the account's id",
+  "GET /sources/:sourceId/icon": "ownedMessages is in the WHERE",
   "GET /messages": "ownedBy is the first condition of the WHERE",
   "POST /messages/bulk": "acts only on the ids ownMessageIds returns",
   "GET /export": "ownedMessages is the first condition of the WHERE",

@@ -93,12 +93,14 @@ export default function MailPage() {
 
   // The list is polled; the counts aren't (see useInboxes). When a newer post turns up, refresh the counts.
   const qc = useQueryClient();
-  const newest = list.data?.pages[0]?.messages[0]?.id;
-  const seen = useRef<string | undefined>(undefined);
+  // Only against the same list as before: another folder or category has another newest post, and nothing new in it.
+  const newest = list.isPlaceholderData ? undefined : list.data?.pages[0]?.messages[0]?.created_at;
+  const seen = useRef<{ of: typeof filters; at: number } | undefined>(undefined);
   useEffect(() => {
-    if (seen.current && newest && newest !== seen.current) { void qc.invalidateQueries({ queryKey: ["inboxes"] }); void qc.invalidateQueries({ queryKey: ["inbox"], exact: true }); }
-    seen.current = newest;
-  }, [newest, qc]);
+    if (newest === undefined) return;
+    if (seen.current?.of === filters && newest > seen.current.at) { void qc.invalidateQueries({ queryKey: ["inboxes"] }); void qc.invalidateQueries({ queryKey: ["inbox"], exact: true }); }
+    seen.current = { of: filters, at: newest };
+  }, [newest, filters, qc]);
   const unreadTotal = category ? category.unread : (inboxes ?? []).reduce((n, i) => n + i.stats.unread, 0);
 
   // What stays in the address as a post is opened: the tab, the source, and a search.
@@ -171,7 +173,7 @@ export default function MailPage() {
     else toast.info("Nothing to retry here. Open the post to send it again.");
   };
   const togglePick = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const star = useApiMutation((v: { id: string; starred: boolean }) => api(`/messages/${v.id}`, { method: "PATCH", body: { starred: v.starred } }), MAIL_KEYS);
+  const star = useApiMutation((v: { id: string; starred: boolean }) => api(`/messages/${v.id}`, { method: "PATCH", body: { starred: v.starred } }), [["messages"], ["message"]]); // no count has stars in it
 
   // Someone landed on a category that was deleted (or a bad link): go back to all posts.
   const refreshing = boxQuery.isFetching;
@@ -262,7 +264,7 @@ export default function MailPage() {
           {messages.length > 0 && (
             <ItemGroup>
               {messages.map((m) => (
-                <MessageRow key={m.id} m={m} to={`${pathname}?${new URLSearchParams({ ...keep, m: m.id })}`} active={m.id === selected && !picking} categories={box?.categories ?? []}
+                <MessageRow key={m.id} m={m} to={`${pathname}?${new URLSearchParams({ ...keep, m: m.id })}`} active={m.id === selected && !picking} categories={box?.categories ?? []} source={box?.sources.find((s) => s.id === m.source_id)}
                   checked={picked.has(m.id)} selecting={picking} onCheck={() => togglePick(m.id)} onOpen={() => (picking ? togglePick(m.id) : open(m.id))} onStar={() => star.mutate({ id: m.id, starred: !m.starred })} />
               ))}
             </ItemGroup>
