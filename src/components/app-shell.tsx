@@ -32,16 +32,16 @@ export function AppShell() {
     </Suspense>
   );
   return (
-    <SidebarProvider defaultOpen={sidebarOpen()} style={{ "--sidebar-width": "15.5rem", "--sidebar-width-icon": "4.3125rem" } as React.CSSProperties}>
+    <SidebarProvider defaultOpen={sidebarOpen()} style={{ "--sidebar-width": "14.5rem", "--sidebar-width-icon": "3.5625rem" } as React.CSSProperties}>
       <TourProvider>
       <AppSidebar />
       <SidebarInset className={cn("min-w-0", mail && "h-svh overflow-hidden")}>
         <TopBar />
-        {readOnly && <p role="status" className="shrink-0 border-b bg-tint px-4 py-2.5 text-sm text-pretty md:px-7"><strong className="font-semibold">Read only.</strong> {readOnly}</p>}
+        {readOnly && <p role="status" className="shrink-0 border-b bg-tint px-4 py-2 text-pretty md:px-6"><strong className="font-semibold">Read only.</strong> {readOnly}</p>}
         {mail
           ? <div className="min-h-0 flex-1">{page}</div>
           : bare ? <div className="flex min-w-0 flex-1 flex-col">{page}</div>
-          : <div className="mx-auto w-full max-w-[1500px] flex-1 space-y-5 p-4 md:p-7">{page}</div>}
+          : <div className="mx-auto w-full max-w-[1240px] flex-1 space-y-4 p-4 md:px-8 md:py-6">{page}</div>}
       </SidebarInset>
       </TourProvider>
     </SidebarProvider>

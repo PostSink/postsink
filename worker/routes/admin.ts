@@ -14,6 +14,7 @@ import { resendRoutes } from "./admin/resend";
 import { inboxes } from "./admin/inboxes";
 import { addresses } from "./admin/addresses";
 import { rulesRoutes } from "./admin/rules";
+import { sources } from "./admin/sources";
 import { keys } from "./admin/keys";
 import { messages } from "./admin/messages";
 import { analytics } from "./admin/analytics";
@@ -43,7 +44,7 @@ admin.use("*", async (c, next) => {
 
 // With accounts: someone else's inbox or message answers exactly like one that doesn't exist.
 admin.use("/inboxes/:id/*", async (c, next) => {
-  if (c.env.TENANT !== undefined && !(await getInboxById(c.env, c.req.param("id") ?? ""))) return err(c, 404, "not_found", "Inbox not found");
+  if (c.env.TENANT !== undefined && !(await getInboxById(c.env, c.req.param("id") ?? ""))) return err(c, 404, "not_found", "Category not found");
   await next();
 });
 admin.use("/messages/:id/*", async (c, next) => {
@@ -52,4 +53,4 @@ admin.use("/messages/:id/*", async (c, next) => {
   await next();
 });
 
-for (const area of [password, instance, emailRoutes, resendRoutes, inboxes, addresses, rulesRoutes, keys, messages, analytics, tour]) admin.route("/", area);
+for (const area of [password, instance, emailRoutes, resendRoutes, inboxes, sources, addresses, rulesRoutes, keys, messages, analytics, tour]) admin.route("/", area);

@@ -37,7 +37,7 @@ export const answer = (l: { success: boolean; status_code: number | null }) =>
 const tries = (n: number) => `${n} ${n === 1 ? "try" : "tries"}`;
 
 /**
- * `managed`: email goes out through the service's own relay, so an inbox has no sender address of its own. `replayRefused`: why
+ * `managed`: email goes out through the service's own relay, so the inbox has no sender address of its own. `replayRefused`: why
  * the plan doesn't send a webhook again by hand (the replay endpoint refuses it), so those rows offer no button.
  */
 export function relaysOf(m: MessageRecord, inbox: Inbox | undefined, destinations: Destination[], log: DeliveryLog[], managed = false, replayRefused?: string): RelayRow[] {
@@ -54,7 +54,7 @@ export function relaysOf(m: MessageRecord, inbox: Inbox | undefined, destination
     const last = emailTries[emailTries.length - 1];
     const line = state === "sent" ? `Sent to ${(m.forward_to.length ? m.forward_to : emailTo).join(", ")}${last ? ` · ${fmtTime(last.created_at)}` : ""}`
       : state === "failed" ? `${m.forward_error_code ?? "Failed"}${emailTries.length ? ` · ${tries(emailTries.length)}` : ""}${m.forward_retry_at ? ` · next try ${fmtTime(m.forward_retry_at)}` : ""}`
-      : state === "held" ? "Held back by a rule: no rule matched this message."
+      : state === "held" ? "Held back by a rule: no rule matched this post."
       : "Not sent yet.";
     rows.push({ key: "email", id: "email", kind: "email", name: "Email", to: emailTo.join(", ") || m.forward_to.join(", "), state, line, tries: emailTries, canSend: sendable && emailReady });
   }
@@ -66,9 +66,9 @@ export function relaysOf(m: MessageRecord, inbox: Inbox | undefined, destination
     const state: RelayState = delivery ? delivery.status : last ? (last.success ? "sent" : "failed") : d.enabled ? "none" : "paused";
     const line = state === "sent" ? `${last ? answer(last) : "Sent"}${last ? ` · ${fmtTime(last.created_at)}` : ""}`
       : state === "failed" ? `${last ? answer(last) : (delivery?.error ?? "Failed")}${mine.length ? ` · ${tries(mine.length)}` : ""}${delivery?.retry_at ? ` · next try ${fmtTime(delivery.retry_at)}` : ""}`
-      : state === "held" ? "Held back by a rule: no rule matched this message."
+      : state === "held" ? "Held back by a rule: no rule matched this post."
       : state === "pending" ? "Being sent."
-      : state === "paused" ? "Turned off for this inbox."
+      : state === "paused" ? "Turned off."
       : "Not sent yet.";
     const refused = d.type === "webhook" ? replayRefused : undefined;
     rows.push({ key: d.id, id: d.id, kind: d.type, name: d.name.toLowerCase() === RELAY_NAMES[d.type].toLowerCase() ? d.name : `${RELAY_NAMES[d.type]} · ${d.name}`, to: d.summary, state, line, tries: mine, canSend: sendable && d.enabled && !refused, ...(refused ? { refused } : {}) });

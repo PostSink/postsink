@@ -10,6 +10,7 @@ import { previewOf } from "./storage";
 import { MAX_FIELDS } from "./payload";
 import { dispatch, planRelays, jobStatements, tell, type RelayResult } from "./relays";
 import { countHits } from "./rules";
+import { fileUnder } from "./categories";
 import type { Rule } from "../shared/rules";
 
 /** What is recorded about a receipt, beside the request itself. */
@@ -22,6 +23,8 @@ export interface SubmissionMeta {
   /** Large bodies may go to the R2 bucket (see bodies.ts). */
   toR2?: boolean;
   startedAt: number;
+  /** The source that let it in; none on an inbox from before there were sources. */
+  sourceId?: string;
 }
 
 export interface RecordInput {
@@ -34,6 +37,8 @@ export interface RecordInput {
   error?: { code: string; message: string } | null;
   /** Kept for the record: in the inbox, but read and out of the way from the start. */
   archived?: boolean;
+  /** The categories it is filed under. */
+  categories?: string[];
   /**
    * Kept for an account past its allowance (Extension.allowance said "hold"): stored as `filtered` with the error code `held`
    * (HELD), which no folder, count or export shows, and nothing relays. The service releases it by making it `received`.
@@ -53,8 +58,8 @@ async function insertMessage(env: Env, id: string, r: RecordInput, at: number, v
   const preview = stored.body_key && env.TENANT !== undefined && env.EXTENSION?.bucket ? (view ?? (await viewFor(r))) : null;
   const statement = env.DB.prepare(
     `INSERT INTO messages (id, mapping_id, status, is_test, error_code, error_message, subject, payload, reply_to, content_type, event,
-       headers, body, body_gz, body_key, body_size, visitor_hash, country, origin, user_agent, auth_via, duration_ms, created_at, read_at, archived_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       headers, body, body_gz, body_key, body_size, visitor_hash, country, origin, user_agent, auth_via, duration_ms, created_at, read_at, archived_at, source_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     id,
     r.inbox.id,
@@ -81,6 +86,7 @@ async function insertMessage(env: Env, id: string, r: RecordInput, at: number, v
     at,
     r.archived ? at : null,
     r.archived ? at : null,
+    r.meta.sourceId || null,
   );
   return { statement, key: stored.body_key };
 }
@@ -98,8 +104,9 @@ async function commit(env: Env, key: string | null, statements: D1PreparedStatem
 /** Stores one message that goes nowhere else: spam (`filtered`), or one a rule archives. `rules` are those that matched it. */
 export async function recordMessage(env: Env, r: RecordInput, rules: Rule[] = []): Promise<string> {
   const id = r.id ?? uuid();
-  const { statement, key } = await insertMessage(env, id, r, Date.now());
-  await commit(env, key, [statement, ...countHits(env, rules)]);
+  const at = Date.now();
+  const { statement, key } = await insertMessage(env, id, r, at);
+  await commit(env, key, [statement, ...fileUnder(env, id, at, r.inbox.id, r.categories ?? []), ...countHits(env, rules)]);
   return id;
 }
 
@@ -114,19 +121,19 @@ export interface Accepted {
  * Puts an accepted message in the inbox together with a job for every relay it has to go to, in one write, so a message
  * is never stored without its relays being on the list. `baseUrl` is where the dashboard is, for links in notifications.
  */
-export async function acceptMessage(env: Env, inbox: InternalInbox, received: Received, meta: SubmissionMeta, baseUrl: string, opts: { relayRules?: Rule[] } = {}): Promise<Accepted> {
+export async function acceptMessage(env: Env, inbox: InternalInbox, received: Received, meta: SubmissionMeta, baseUrl: string, opts: { relayRules?: Rule[]; labelRules?: Rule[]; categories?: string[] } = {}): Promise<Accepted> {
   const id = uuid();
   const at = Date.now();
   const input: RecordInput = { inbox, status: "received", received, meta };
   const view = await viewFor(input);
   const jobs = await planRelays(env, inbox, view.fields, opts);
   const insert = await insertMessage(env, id, input, at, view);
-  await commit(env, insert.key, [insert.statement, ...jobStatements(env, id, jobs, baseUrl), ...countHits(env, opts.relayRules ?? [])]);
+  await commit(env, insert.key, [insert.statement, ...fileUnder(env, id, at, inbox.id, opts.categories ?? []), ...jobStatements(env, id, jobs, baseUrl), ...countHits(env, [...(opts.labelRules ?? []), ...(opts.relayRules ?? [])])]);
   const message = { id, inbox, view, received, at, isTest: false, origin: meta.origin, country: meta.country };
   const relay = async () => {
     const [results] = await Promise.all([
       dispatch(env, message, jobs, baseUrl),
-      tell(env, { kind: "message", inbox: { id: inbox.id, name: inbox.name }, messageId: id, subject: view.subject, fields: view.fields }),
+      tell(env, { kind: "message", inbox: { id: inbox.id, name: inbox.name }, messageId: id, subject: view.subject, fields: view.fields, categories: opts.categories ?? [] }),
     ]);
     return results;
   };

@@ -14,8 +14,8 @@ export function BrandMark(props: SVGProps<SVGSVGElement>) {
 /** The logo: the envelope on a post-orange square. */
 export function BrandLogo({ className }: { className?: string }) {
   return (
-    <span aria-hidden className={cn("grid size-[30px] shrink-0 place-items-center rounded-[25%] bg-primary text-primary-foreground", className)}>
-      <BrandMark className="size-[18px]" strokeWidth={2.2} />
+    <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center rounded-[25%] bg-primary text-primary-foreground", className)}>
+      <BrandMark className="size-3.5" strokeWidth={2.2} />
     </span>
   );
 }

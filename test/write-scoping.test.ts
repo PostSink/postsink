@@ -63,13 +63,16 @@ const hers = (raw: { prepare(sql: string): { all(...a: never[]): unknown[] } }) 
   raw.prepare("SELECT * FROM messages WHERE mapping_id IN (SELECT id FROM mappings WHERE user_id = 'alice-id')").all(),
   raw.prepare("SELECT * FROM destinations WHERE mapping_id IN (SELECT id FROM mappings WHERE user_id = 'alice-id')").all(),
   raw.prepare("SELECT * FROM inbox_rules WHERE inbox_id IN (SELECT id FROM mappings WHERE user_id = 'alice-id')").all(),
+  raw.prepare("SELECT * FROM sources WHERE inbox_id IN (SELECT id FROM mappings WHERE user_id = 'alice-id')").all(),
+  raw.prepare("SELECT * FROM categories WHERE inbox_id IN (SELECT id FROM mappings WHERE user_id = 'alice-id')").all(),
+  raw.prepare("SELECT * FROM message_categories WHERE message_id IN (SELECT id FROM messages WHERE mapping_id IN (SELECT id FROM mappings WHERE user_id = 'alice-id'))").all(),
   raw.prepare("SELECT id, revoked_at FROM api_keys WHERE mapping_id IN (SELECT id FROM mappings WHERE user_id = 'alice-id')").all(),
 ]);
 
 describe("writes with the route check switched off", () => {
   it("still change nothing of another account's", async () => {
     const w = await world();
-    const { bob, inbox, hook, rule, message, keyId } = await twoAccounts(w, w.user("alice-id"), w.user("bob-id"));
+    const { bob, inbox, hook, rule, message, keyId, one, source, category } = await twoAccounts(w, w.user("alice-id"), w.user("bob-id"));
     const before = hers(w.raw);
     guards.off = true;
     const tries: [string, string, unknown?][] = [
@@ -86,6 +89,12 @@ describe("writes with the route check switched off", () => {
       ["PUT", `/inboxes/${inbox.id}/signing`, { scheme: "github" }],
       ["DELETE", `/inboxes/${inbox.id}/signing`],
       ["DELETE", `/inboxes/${inbox.id}/keys/${keyId}`],
+      ["POST", "/messages/bulk/categories", { ids: [message], add: [category] }],
+      ["POST", "/messages/bulk/categories", { ids: [message], remove: [category] }],
+      ["PATCH", `/inboxes/${one}/sources/${source}`, { name: "Bob's now", enabled: false }],
+      ["DELETE", `/inboxes/${one}/sources/${source}`],
+      ["PATCH", `/inboxes/${one}/categories/${category}`, { name: "Bob's now" }],
+      ["DELETE", `/inboxes/${one}/categories/${category}`],
       ["DELETE", `/inboxes/${inbox.id}`],
     ];
     for (const [method, path, body] of tries) {

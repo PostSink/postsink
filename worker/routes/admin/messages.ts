@@ -10,6 +10,10 @@ import { markSpam, releaseSpam } from "../../spam";
 import { emptyOwnTrash, setTrashed } from "../../trashed";
 import { EMAIL_RELAY, availableRelays, canForward, originalFor, retryByHand } from "../../relays";
 import { loadForRelay } from "../../messages";
+import { asSource, ownSources } from "../../sources";
+import { categoriesOf, categoryIds, listCategories, recategorize } from "../../categories";
+import { similarTo } from "../../similar";
+import { getOne } from "../../one";
 import { MissingBodyError } from "../../bodies";
 import { emailStateSql, jobsFor, withJobs } from "../../relay-state";
 import { parseHeaders } from "../../stored";
@@ -24,13 +28,13 @@ type MessageRow = SourceRow & {
   error_message: string | null; forward_status: MessageRecord["forward_status"]; forward_to: string; forward_error_code: string | null; forward_error_message: string | null;
   forward_held: number; deliveries: string;
   email_id: string | null; visitor_hash: string | null; country: string | null; origin: string | null; user_agent: string | null;
-  duration_ms: number | null; created_at: number; inbox_name?: string; inbox_slug?: string; inbox_kind?: MessageRecord["inbox_kind"];
+  duration_ms: number | null; source_id: string | null; created_at: number; inbox_name?: string; inbox_slug?: string; inbox_kind?: MessageRecord["inbox_kind"];
 };
 
 const MESSAGE_COLUMNS =
   "m.id, m.mapping_id AS inbox_id, m.status, m.is_test, m.read_at, m.starred, m.archived_at, m.trashed_at, m.error_code, m.error_message, m.subject, m.reply_to, m.payload, " +
   "m.headers, m.body, m.body_gz, m.body_key, m.body_size, m.forward_status, m.forward_to, m.forward_error_code, m.forward_error_message, m.forward_held, m.deliveries, m.email_id, m.visitor_hash, m.country, m.origin, m.user_agent, " +
-  "m.auth_via, m.content_type, m.event, m.duration_ms, m.created_at, mp.name AS inbox_name, mp.slug AS inbox_slug, mp.kind AS inbox_kind";
+  "m.auth_via, m.content_type, m.event, m.duration_ms, m.source_id, m.created_at, mp.name AS inbox_name, mp.slug AS inbox_slug, mp.kind AS inbox_kind";
 const MESSAGE_FROM = "FROM messages m JOIN mappings mp ON mp.id = m.mapping_id";
 
 /** Every inbox by id, for reading messages (which needs each one's own settings). */
@@ -44,13 +48,17 @@ async function allInboxes(env: Env): Promise<Map<string, InternalInbox>> {
 async function toRecords(env: Env, rows: MessageRow[], opts: { preview?: boolean; headers?: boolean } = {}): Promise<MessageRecord[]> {
   if (!rows.length) return [];
   const parse = <T>(s: string, fallback: T): T => { try { return JSON.parse(s) as T; } catch { return fallback; } };
-  const [inboxes, jobs] = await Promise.all([allInboxes(env), jobsFor(env, rows.map((r) => r.id))]);
+  const ids = rows.map((r) => r.id);
+  const [inboxes, jobs, sources, filed] = await Promise.all([allInboxes(env), jobsFor(env, ids), ownSources(env), categoriesOf(env, ids)]);
   return Promise.all(rows.map(async (r) => {
     const { read_at, archived_at, trashed_at, headers, body: _body, body_gz: _gz, body_key: _key, body_size: _size, payload_gz: _packed, ...rest } = r;
     void _body; void _gz; void _key; void _size; void _packed;
-    const view = (opts.preview ? storedPreview(r) : null) ?? (await viewRow(env, r, inboxes.get(r.inbox_id)!));
+    const source = sources.get(r.source_id ?? "");
+    const inbox = asSource(inboxes.get(r.inbox_id)!, source, r.auth_via);
+    const view = (opts.preview ? storedPreview(r) : null) ?? (await viewRow(env, r, inbox));
     return {
       ...rest,
+      inbox_name: inbox.name, inbox_kind: inbox.kind, source_type: source?.type ?? null, categories: filed.get(r.id) ?? [],
       ...(opts.headers ? { headers: parseHeaders(headers) } : {}),
       subject: view.subject, reply_to: view.reply_to, content_type: view.content_type, event: view.event,
       payload: opts.preview ? previewOf(view.fields) : view.fields,
@@ -98,7 +106,7 @@ function folderOf(folder: string, unread: boolean): { index: string; where: (m: 
 
 /**
  * Folders: `inbox` (accepted and not archived, default), `archived`, `all` (both), `starred`, `spam` (filtered + honeypot),
- * `failed` (a relay is failing), `trash` (deleted, kept 30 days). Anything in Trash is in no other folder. Optionally limited to one inbox.
+ * `failed` (a relay is failing), `trash` (deleted, kept 30 days). Anything in Trash is in no other folder. Optionally limited to one inbox, source or category.
  *
  * A page is the newest `limit` messages across the account's inboxes. None of them can be older than the newest
  * `limit + 1` of any one inbox, so that inbox's (limit + 1)th newest is a floor: each inbox is read down to the floor and no
@@ -115,6 +123,7 @@ messages.get("/messages", async (c) => {
     const sql = where(m);
     const args: unknown[] = [];
     if (term) { const search = searchClause(term, m); sql.push(search.sql); args.push(...search.args); }
+    if (q.source) { sql.push(`${m}.source_id = ?`); args.push(q.source); }
     if (before !== null) { sql.push(`${m}.created_at < ?`); args.push(before); }
     return { sql: sql.join(" AND "), args };
   };
@@ -123,16 +132,28 @@ messages.get("/messages", async (c) => {
     const mine = ownedBy(c.env, `${mp}.user_id`);
     return q.inbox ? { sql: `${mine.sql} AND ${mp}.id = ?`, args: [...mine.args, q.inbox] } : mine;
   };
+  const answer = async (rows: MessageRow[]) => {
+    // A row with a preview is listed from it, so its body in the bucket costs this page nothing.
+    const kept = rows.slice(0, Math.min(limit, pageThatFits(rows.map((r) => (storedPreview(r) ? { body: r.payload, body_gz: 0 } : r)))));
+    const page = await toRecords(c.env, kept, { preview: true });
+    return c.json({ ok: true, messages: page, next_before: rows.length > page.length ? page[page.length - 1].created_at : null });
+  };
+  if (q.category) {
+    // Read through the category's own index, newest first, so it costs what the category holds and not what the inbox does.
+    const [mine, these] = [inboxes("mp"), matching("m")];
+    const page = before === null ? { sql: "", args: [] } : { sql: " AND mc.at < ?", args: [before] };
+    return answer((await c.env.DB.prepare(
+      `SELECT ${MESSAGE_COLUMNS} FROM message_categories mc INDEXED BY idx_message_categories_list CROSS JOIN messages m ON m.id = mc.message_id CROSS JOIN mappings mp ON mp.id = m.mapping_id
+       WHERE mc.category_id = ?${page.sql} AND ${mine.sql} AND ${these.sql} ORDER BY mc.at DESC LIMIT ?`,
+    ).bind(q.category, ...page.args, ...mine.args, ...these.args, limit + 1).all<MessageRow>()).results);
+  }
   const [outer, inner, floorOf, floorIn] = [matching("m"), inboxes("mp"), matching("x"), inboxes("p")];
   const floor = `(SELECT MAX(c) FROM (SELECT (SELECT x.created_at FROM messages x INDEXED BY ${index} WHERE x.mapping_id = p.id AND ${floorOf.sql} ORDER BY x.created_at DESC LIMIT 1 OFFSET ?) AS c FROM mappings p WHERE ${floorIn.sql}))`;
   const sql = `SELECT ${MESSAGE_COLUMNS} FROM mappings mp CROSS JOIN messages m INDEXED BY ${index}
     WHERE m.mapping_id = mp.id AND ${inner.sql} AND ${outer.sql} AND m.created_at >= COALESCE(${floor}, 0)
     ORDER BY m.created_at DESC LIMIT ?`;
   const rows = (await c.env.DB.prepare(sql).bind(...inner.args, ...outer.args, ...floorOf.args, limit, ...floorIn.args, limit + 1).all<MessageRow>()).results;
-  // A row with a preview is listed from it, so its body in the bucket costs this page nothing.
-  const kept = rows.slice(0, Math.min(limit, pageThatFits(rows.map((r) => (storedPreview(r) ? { body: r.payload, body_gz: 0 } : r)))));
-  const page = await toRecords(c.env, kept, { preview: true });
-  return c.json({ ok: true, messages: page, next_before: rows.length > page.length ? page[page.length - 1].created_at : null });
+  return answer(rows);
 });
 
 messages.get("/messages/:id", async (c) => {
@@ -210,6 +231,29 @@ messages.post("/messages/bulk", async (c) => {
   return c.json({ ok: true, count: ids.length });
 });
 
+/** Puts messages in categories, or takes them out, by hand. */
+messages.post("/messages/bulk/categories", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { ids?: unknown; add?: unknown; remove?: unknown } | null;
+  const strings = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))] : []);
+  const [ids, add, remove] = [strings(body?.ids), strings(body?.add), strings(body?.remove)];
+  if (!ids.length || ids.length > 200) return err(c, 400, "validation", "Select between 1 and 200 messages.", "ids");
+  const inbox = await getOne(c.env);
+  const have = inbox ? await categoryIds(c.env, inbox.id) : new Set<string>();
+  if (!add.length && !remove.length) return err(c, 400, "nothing_to_save", "Nothing to change.");
+  if (add.some((id) => !have.has(id))) return err(c, 404, "not_found", "That category isn't there any more.");
+  await recategorize(c.env, ids, add, remove);
+  return c.json({ ok: true });
+});
+
+/** What the chosen messages have in common, to make a category rule from. */
+messages.post("/messages/bulk/similar", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { ids?: unknown } | null;
+  const asked = Array.isArray(body?.ids) ? [...new Set(body.ids.filter((x): x is string => typeof x === "string"))].slice(0, 25) : [];
+  if (!asked.length) return err(c, 400, "validation", "Select at least one message.", "ids");
+  const inbox = await getOne(c.env);
+  return c.json({ ok: true, ...(inbox ? await similarTo(c.env, inbox, await ownMessageIds(c.env, asked)) : { traits: [], others: [] }) });
+});
+
 /**
  * Raw pages for exporting. The Worker only pages through rows; the dashboard turns them into CSV or JSON in the browser, so
  * a big export costs no CPU here (Workers Free allows 10 ms) and the column list (every field name ever seen) falls out of the
@@ -228,6 +272,7 @@ messages.get("/export", async (c) => {
   else if (folder === "all") where.push(notHeld("m"));
   else return err(c, 400, "validation", "folder must be inbox, spam or all.", "folder");
   if (q.inbox) { where.push("m.mapping_id = ?"); args.push(q.inbox); }
+  if (q.category) { where.push("m.id IN (SELECT message_id FROM message_categories WHERE category_id = ?)"); args.push(q.category); }
   let total: number | undefined;
   if (!q.before) {
     total = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM messages m WHERE ${where.join(" AND ")}`).bind(...args).first<{ n: number }>())?.n ?? 0;
@@ -238,20 +283,22 @@ messages.get("/export", async (c) => {
     args.push(Number(at), Number(at), id);
   }
   const limit = Math.min(1000, Math.max(1, Number(q.limit ?? 500) || 500));
-  type ExportSource = SourceRow & { id: string; inbox_id: string; inbox_name: string; read_at: number | null; starred: number; forward_status: string | null; country: string | null; origin: string | null; created_at: number };
+  type ExportSource = SourceRow & { id: string; inbox_id: string; inbox_name: string; source_id: string | null; read_at: number | null; starred: number; forward_status: string | null; country: string | null; origin: string | null; created_at: number };
   const rows = (await c.env.DB.prepare(
-    `SELECT m.id, m.mapping_id AS inbox_id, mp.name AS inbox_name, m.read_at, m.starred, ${emailStateSql("m")} AS forward_status, m.country, m.origin, m.created_at,
+    `SELECT m.id, m.mapping_id AS inbox_id, mp.name AS inbox_name, m.source_id, m.read_at, m.starred, ${emailStateSql("m")} AS forward_status, m.country, m.origin, m.created_at,
        ${SOURCE_COLUMNS.map((col) => `m.${col}`).join(", ")}
      FROM messages m JOIN mappings mp ON mp.id = m.mapping_id WHERE ${where.join(" AND ")}
      ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
   ).bind(...args, limit + 1).all<ExportSource>()).results;
   // Old long messages are handed over still compressed, so only stored requests count against the page's size.
   const page = rows.slice(0, Math.min(limit, pageThatFits(rows.map((r) => ({ body: r.body, body_gz: r.body_gz, body_key: r.body_key, body_size: r.body_size })), 1024 * 1024, 40)));
-  const inboxes = await allInboxes(c.env);
+  const [inboxes, sources, filed, named] = await Promise.all([allInboxes(c.env), ownSources(c.env), categoriesOf(c.env, page.map((r) => r.id)), getOne(c.env).then((one) => (one ? listCategories(c.env, one.id) : []))]);
+  const names = new Map(named.map((x) => [x.id, x.name]));
   const out = await Promise.all(page.map(async (r) => {
-    const view = r.body === null && !r.body_key ? null : await viewRow(c.env, r, inboxes.get(r.inbox_id)!);
+    const inbox = asSource(inboxes.get(r.inbox_id)!, sources.get(r.source_id ?? ""), r.auth_via);
+    const view = r.body === null && !r.body_key ? null : await viewRow(c.env, r, inbox);
     return {
-      id: r.id, inbox_name: r.inbox_name, status: r.status, read_at: r.read_at, starred: r.starred,
+      id: r.id, inbox_name: inbox.name, categories: (filed.get(r.id) ?? []).map((id) => names.get(id) ?? "").filter(Boolean), status: r.status, read_at: r.read_at, starred: r.starred,
       subject: view?.subject ?? r.subject, reply_to: view ? view.reply_to : r.reply_to,
       payload: view ? JSON.stringify(view.fields) : r.payload, payload_gz: view ? null : (r.payload_gz ?? null),
       forward_status: r.forward_status, country: r.country, origin: r.origin, created_at: r.created_at,
@@ -261,13 +308,14 @@ messages.get("/export", async (c) => {
   return c.json({ ok: true, total, rows: out, next_before: rows.length > page.length && last ? `${last.created_at}:${last.id}` : null });
 });
 
-/** "Mark all as read", for everything or for one inbox. */
+/** "Mark all as read", for everything, one inbox or one category. */
 messages.post("/messages/read-all", async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { inbox?: unknown } | null;
+  const body = (await c.req.json().catch(() => null)) as { inbox?: unknown; category?: unknown } | null;
   const inbox = typeof body?.inbox === "string" && body.inbox ? body.inbox : null;
+  const category = typeof body?.category === "string" && body.category ? body.category : null;
   const mine = ownedMessages(c.env);
-  await c.env.DB.prepare(`UPDATE messages SET read_at = ? WHERE read_at IS NULL AND status = 'received' AND trashed_at IS NULL AND ${mine.sql}${inbox ? " AND mapping_id = ?" : ""}`)
-    .bind(...[Date.now(), ...mine.args, ...(inbox ? [inbox] : [])])
+  await c.env.DB.prepare(`UPDATE messages SET read_at = ? WHERE read_at IS NULL AND status = 'received' AND trashed_at IS NULL AND ${mine.sql}${inbox ? " AND mapping_id = ?" : ""}${category ? " AND id IN (SELECT message_id FROM message_categories WHERE category_id = ?)" : ""}`)
+    .bind(...[Date.now(), ...mine.args, ...(inbox ? [inbox] : []), ...(category ? [category] : [])])
     .run();
   return c.json({ ok: true });
 });
@@ -298,7 +346,7 @@ messages.post("/messages/:id/forward", async (c) => {
   if (!m) return err(c, 404, "not_found", "Message not found");
   if (m.trashed) return err(c, 400, "not_forwardable", "This message is in Trash. Restore it to relay it.");
   if (m.status !== "received") return err(c, 400, "not_forwardable", "Only messages in the inbox can be relayed, not spam.");
-  if (!canForward(c.env, m.inbox)) return err(c, 400, "forwarding_off", "The email relay isn't set up for this inbox. Turn it on in the inbox's Relay tab.");
+  if (!canForward(c.env, m.inbox)) return err(c, 400, "forwarding_off", "The email relay isn't set up for this category. Turn it on in the category's Relays tab.");
   const email = (await availableRelays(c.env, m.inbox, await failedEmail(c.env, m.id))).filter((p) => p.relay_id === EMAIL_RELAY);
   const [out] = await retryByHand(c.env, m, email, new URL(c.req.url).origin);
   if (!out.success) return c.json({ ok: false, error: { code: out.error_code ?? "relay_failed", message: out.error ?? "Couldn't send the message." } }, 502);
@@ -319,7 +367,7 @@ messages.post("/messages/:id/replay", async (c) => {
   if (m.status !== "received") return err(c, 400, "not_forwardable", "Only messages in the inbox can be relayed, not spam.");
   const relays = (await availableRelays(c.env, m.inbox, await failedEmail(c.env, m.id))).filter((p) => (target ? p.relay_id === target : !p.held && p.type === "webhook"));
   if (!relays.length) {
-    return target ? err(c, 404, "not_found", "Relay not found") : err(c, 400, "no_targets", "This inbox has no webhook relay switched on. Add one in the inbox's Relay tab.");
+    return target ? err(c, 404, "not_found", "Relay not found") : err(c, 400, "no_targets", "This category has no webhook relay switched on. Add one in the category's Relay tab.");
   }
   const refused = relays.some((p) => p.type === "webhook") ? await notIncluded(c, "replay") : null;
   if (refused) return refused;

@@ -1,78 +1,51 @@
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CopyButton } from "@/components/copy-button";
 import { ExportRow } from "@/components/export-card";
-import { type Draft } from "@/components/inbox-form";
 import { About, Panel, Row, settingsButton, settingsField } from "@/components/settings-panel";
-import { useInstance } from "@/lib/api";
-import { KINDS } from "@/lib/kinds";
+import { api, MAIL_KEYS, useApiMutation, useInstance } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { inboxAddress, type Inbox, type InboxKind } from "@shared/types";
+import { inboxAddress, type Inbox } from "@shared/types";
 
-export function Labelled({ label, help, children }: { label: string; help?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <label className="flex min-w-0 flex-col gap-1.5 font-medium">{label}
-      {children}
-      {help && <span className="text-[13px] font-normal text-muted-foreground">{help}</span>}
-    </label>
-  );
-}
-
-export const columns = "grid items-start gap-4 max-sm:grid-cols-1 sm:grid-cols-3";
-
-export function SettingsTab({ inbox, d, set, onDelete }: { inbox: Inbox; d: Draft; set: (patch: Partial<Draft>) => void; onDelete: () => void }) {
+export function SettingsTab({ inbox }: { inbox: Inbox }) {
   const instance = useInstance().data?.instance;
   const limit = instance?.usage?.retention_limit_days;
+  const saved = { retention: inbox.retention_days === null ? "" : String(inbox.retention_days), reply: inbox.reply_to_field };
+  const [edits, setEdits] = useState<Partial<typeof saved>>({});
+  const d = { ...saved, ...edits };
+  const dirty = d.retention !== saved.retention || d.reply !== saved.reply;
+  const patch = useApiMutation((body: unknown) => api(`/inboxes/${inbox.id}`, { method: "PATCH", body }), [...MAIL_KEYS, ["instance"]]);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try { await patch.mutateAsync({ retention_days: d.retention.trim() === "" ? null : Number(d.retention), reply_to_field: d.reply.trim() }); setEdits({}); toast.success("Saved"); } catch (err) { toast.error((err as Error).message); }
+  };
   return (
-    <>
+    <form onSubmit={save} className="space-y-4">
       <Panel>
-        <Row><About heading title="General" /></Row>
-        <Row className={columns}>
-          <Labelled label="Name"><Input className={settingsField} value={d.name} onChange={(e) => set({ name: e.target.value })} /></Labelled>
-          <Labelled label="What is it for?">
-            <Select value={d.kind} onValueChange={(v) => set({ kind: v as InboxKind })}>
-              <SelectTrigger className={cn(settingsField, "h-11! w-full")}><SelectValue /></SelectTrigger>
-              <SelectContent>{KINDS.map((k) => <SelectItem key={k.value} value={k.value}>{k.title}</SelectItem>)}</SelectContent>
-            </Select>
-          </Labelled>
-          <Labelled label="Description"><Input className={settingsField} placeholder="Optional" value={d.description} onChange={(e) => set({ description: e.target.value })} /></Labelled>
+        <Row>
+          <About title="Keep posts for" className="flex-[1_1_16rem]">{limit ? `Your plan keeps up to ${limit} days.` : "Older posts are deleted for good. 0 keeps them forever."}</About>
+          <label className="flex items-center gap-2 text-muted-foreground"><Input type="number" min={0} aria-label="Days" placeholder={String(limit ?? instance?.default_retention_days ?? 0)} className={cn(settingsField, "w-24 text-foreground")} value={d.retention} onChange={(e) => setEdits((x) => ({ ...x, retention: e.target.value }))} />days</label>
         </Row>
         <Row>
-          <div className="min-w-0"><span className="font-semibold">Inbox ID</span> <code className="text-[13px] break-all text-muted-foreground">{inboxAddress(inbox)}</code></div>
-          <CopyButton value={inboxAddress(inbox)} label="Inbox ID" size="sm" />
+          <About title="Reply-to field" className="flex-[1_1_16rem]">The field that holds the sender's email. Replying to a relayed email goes there.</About>
+          <Input aria-label="Reply-to field" className={cn(settingsField, "w-40 font-mono text-xs max-sm:w-full")} value={d.reply} onChange={(e) => setEdits((x) => ({ ...x, reply: e.target.value }))} />
         </Row>
-        {inbox.short && (
-          <Row>
-            <div className="min-w-0"><span className="font-semibold">Full ID</span> <code className="text-[13px] break-all text-muted-foreground">{inbox.slug}</code><p className="text-[13px] text-muted-foreground">Works in the address just like the Inbox ID.</p></div>
-            <CopyButton value={inbox.slug} label="Full ID" size="sm" />
-          </Row>
-        )}
-      </Panel>
-
-      <Panel>
-        <Row><About heading title="Retention" /></Row>
-        <Row className={columns}>
-          <Labelled label="Keep messages for (days)" help={`${limit ? `Your plan keeps up to ${limit}.` : "0 keeps them forever."} Messages in Trash are deleted for good after 30 days.`}><Input className={settingsField} type="number" min={0} placeholder="Account default" value={d.retention_days} onChange={(e) => set({ retention_days: e.target.value })} /></Labelled>
-        </Row>
-      </Panel>
-
-      <Panel>
-        <Row><About heading title="Flood limit">Turns away anyone sending too much, too fast. Not part of rules.</About></Row>
-        <Row className={cn(columns, "items-end max-sm:grid-cols-2 max-sm:[&>label:last-child]:col-span-2")}>
-          <Labelled label={d.mode === "browser" ? "Messages per visitor" : "Messages per key"}><Input className={settingsField} type="number" min={1} value={d.rate_limit_max} onChange={(e) => set({ rate_limit_max: e.target.value })} /></Labelled>
-          <Labelled label="Within (seconds)"><Input className={settingsField} type="number" min={10} value={d.rate_limit_window} onChange={(e) => set({ rate_limit_window: e.target.value })} /></Labelled>
-          <Labelled label="Daily cap (0 = none)"><Input className={settingsField} type="number" min={0} value={d.daily_limit} onChange={(e) => set({ daily_limit: e.target.value })} /></Labelled>
-        </Row>
-      </Panel>
-
-      <Panel>
-        <ExportRow inboxId={inbox.id} inboxName={inbox.name} refused={instance?.export_refused} />
         <Row>
-          <About heading title={<span className="text-destructive">Delete inbox</span>} className="flex-[1_1_18rem]">Removes the inbox, its keys, its rules and every message.</About>
-          <Button variant="outline" className={cn(settingsButton, "text-destructive hover:text-destructive")} onClick={onDelete}>Delete inbox</Button>
+          <About title="Inbox ID" className="flex-[1_1_16rem]">For the API. <code className="break-all">{inboxAddress(inbox)}</code></About>
+          <CopyButton value={inboxAddress(inbox)} label="inbox ID" size="sm" />
         </Row>
+        <ExportRow refused={instance?.export_refused} />
       </Panel>
-    </>
+      {dirty && (
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" className={settingsButton} onClick={() => setEdits({})}>Discard</Button>
+          <Button type="submit" className={settingsButton} disabled={patch.isPending}>{patch.isPending && <Loader2 className="animate-spin" />}Save changes</Button>
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">Flood limits are set for each source, under Connect.</p>
+    </form>
   );
 }

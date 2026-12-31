@@ -5,11 +5,13 @@ import { sha256Hex } from "../crypto";
 import { getInboxBySlug, keySeen, type InternalInbox } from "../inboxes";
 import { hit } from "../ratelimit";
 import { envFor } from "../shards";
+import { asSource, ownSources, type InternalSource } from "../sources";
+import { categoriesOf, listCategories } from "../categories";
 import { pageThatFits, viewRow, SOURCE_COLUMNS, type SourceRow } from "../view";
 
 /**
  * Read access over REST, so whatever posts into an inbox (a script, a job) can also consume it as a queue:
- *   GET   /v1/inbox/:id/messages?unread=1&limit=50&before=<cursor>
+ *   GET   /v1/inbox/:id/messages?unread=1&category=Orders&limit=50&before=<cursor>
  *   GET   /v1/inbox/:id/messages/:messageId
  *   PATCH /v1/inbox/:id/messages/:messageId   {"read": true}
  * It needs a **read** key for that same inbox (`Authorization: Bearer cmfr_…`). Send keys are refused here and read keys are
@@ -47,13 +49,23 @@ async function authorize(c: Ctx): Promise<{ inbox: InternalInbox; env: Env } | R
   return { inbox, env };
 }
 
-type Row = SourceRow & { id: string; read_at: number | null; starred: number; created_at: number };
+type Row = SourceRow & { id: string; read_at: number | null; starred: number; source_id: string | null; created_at: number };
 
-async function shape(env: Env, r: Row, inbox: InternalInbox) {
-  const view = await viewRow(env, r, inbox);
-  return { id: r.id, received_at: new Date(r.created_at).toISOString(), subject: view.subject, reply_to: view.reply_to, read: r.read_at !== null, starred: !!r.starred, fields: Object.fromEntries(view.fields) };
+/** What every message of a page is shown with: the names of its source and categories. */
+async function namesFor(env: Env, inbox: InternalInbox, rows: Row[]) {
+  if (!inbox.one) return null;
+  const [sources, categories, filed] = await Promise.all([ownSources(env), listCategories(env, inbox.id), categoriesOf(env, rows.map((r) => r.id))]);
+  return { sources, filed, names: new Map(categories.map((c) => [c.id, c.name])) };
 }
-const COLUMNS = `id, read_at, starred, created_at, ${SOURCE_COLUMNS.join(", ")}`;
+type Names = Awaited<ReturnType<typeof namesFor>>;
+
+async function shape(env: Env, r: Row, inbox: InternalInbox, names: Names) {
+  const source: InternalSource | undefined = names?.sources.get(r.source_id ?? "");
+  const view = await viewRow(env, r, asSource(inbox, source, r.auth_via));
+  const labels = names ? { source: source?.name ?? null, categories: (names.filed.get(r.id) ?? []).map((id) => names.names.get(id) ?? "").filter(Boolean) } : {};
+  return { id: r.id, ...labels, received_at: new Date(r.created_at).toISOString(), subject: view.subject, reply_to: view.reply_to, read: r.read_at !== null, starred: !!r.starred, fields: Object.fromEntries(view.fields) };
+}
+const COLUMNS = `id, read_at, starred, source_id, created_at, ${SOURCE_COLUMNS.join(", ")}`;
 
 readApi.get("/:slug/messages", async (c) => {
   const a = await authorize(c);
@@ -62,6 +74,11 @@ readApi.get("/:slug/messages", async (c) => {
   const where = ["mapping_id = ?", "status = 'received'", "trashed_at IS NULL"];
   const args: unknown[] = [a.inbox.id];
   if (q.unread === "1" || q.unread === "true") where.push("read_at IS NULL");
+  if (q.category) {
+    // By name, as it reads in the dashboard, or by id.
+    where.push("id IN (SELECT mc.message_id FROM message_categories mc JOIN categories c ON c.id = mc.category_id WHERE c.inbox_id = ? AND (c.id = ? OR lower(c.name) = lower(?)))");
+    args.push(a.inbox.id, q.category, q.category);
+  }
   if (q.before) {
     const [at, id] = q.before.split(":");
     if (!/^\d+$/.test(at ?? "") || !id) return fail(400, "validation", "Bad cursor.");
@@ -72,14 +89,15 @@ readApi.get("/:slug/messages", async (c) => {
   const rows = (await a.env.DB.prepare(`SELECT ${COLUMNS} FROM messages WHERE ${where.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ?`).bind(...args, limit + 1).all<Row>()).results;
   const page = rows.slice(0, Math.min(limit, pageThatFits(rows)));
   const last = page[page.length - 1];
-  return done({ messages: await Promise.all(page.map((r) => shape(a.env, r, a.inbox))), next_before: rows.length > page.length && last ? `${last.created_at}:${last.id}` : null });
+  const names = await namesFor(a.env, a.inbox, page);
+  return done({ messages: await Promise.all(page.map((r) => shape(a.env, r, a.inbox, names))), next_before: rows.length > page.length && last ? `${last.created_at}:${last.id}` : null });
 });
 
 readApi.get("/:slug/messages/:id", async (c) => {
   const a = await authorize(c);
   if (a instanceof Response) return a;
   const r = await a.env.DB.prepare(`SELECT ${COLUMNS} FROM messages WHERE id = ? AND mapping_id = ? AND status = 'received' AND trashed_at IS NULL`).bind(c.req.param("id"), a.inbox.id).first<Row>();
-  return r ? done({ message: await shape(a.env, r, a.inbox) }) : fail(404, "not_found", "Message not found.");
+  return r ? done({ message: await shape(a.env, r, a.inbox, await namesFor(a.env, a.inbox, [r])) }) : fail(404, "not_found", "Message not found.");
 });
 
 readApi.patch("/:slug/messages/:id", async (c) => {

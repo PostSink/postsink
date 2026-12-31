@@ -41,18 +41,12 @@ export function forwardedTo(m: MessageRecord): string[] {
   return [...(m.forward_status === "sent" ? m.forward_to : []), ...m.deliveries.filter((d) => d.status === "sent").map((d) => d.name)];
 }
 
-/** Two letters for the avatar. */
-export function initials(label: string): string {
-  const parts = label.replace(/@.*$/, "").split(/[\s._-]+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "?") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
-
-/** A stable hue from a string, so each person/inbox keeps its colour. */
-export function hueOf(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
-  return h;
-}
+/** What a post is headed with. The source's name in brackets, which the relayed email's subject starts with, is what its icon says already. */
+export const titleOf = (m: Pick<MessageRecord, "subject" | "inbox_name">): string => {
+  const subject = m.subject.trim();
+  const tag = m.inbox_name ? `[${m.inbox_name}] ` : "";
+  return tag && subject.startsWith(tag) ? subject.slice(tag.length) : subject;
+};
 
 /** Gmail-style: time today, "Mon 3" this week, otherwise the date. */
 export function listTime(ms: number): string {

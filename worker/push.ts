@@ -23,7 +23,7 @@ const senderOf = (fields: [string, string][]) =>
 
 export function notice(h: Happened, previews: boolean): Notice {
   const tag = `${h.kind}:${h.messageId}`;
-  const url = `/mail/inbox/${encodeURIComponent(h.inbox.id)}${h.kind === "relay_failed" ? "/failed" : ""}?m=${encodeURIComponent(h.messageId)}`;
+  const url = `/mail${h.kind === "relay_failed" ? "/failed" : ""}?m=${encodeURIComponent(h.messageId)}`;
   if (h.kind === "relay_failed") {
     return { title: "Relay failed", body: previews ? clip(`${h.relay} didn't take “${h.subject}”`, 200) : "A message couldn't be sent on", tag, url };
   }
@@ -40,13 +40,16 @@ async function send(env: Env, key: Vapid, row: Row, n: Notice): Promise<"sent" |
   return result;
 }
 
+/** A post is quiet when every category it is in is muted. One in no category isn't. */
+const quiet = (h: Happened, muted: string[]): boolean => h.kind === "message" && !!h.categories?.length && h.categories.every((id) => muted.includes(id));
+
 /** Sends what happened to the browsers that want to hear it. Never throws into relaying: `tell` catches it. */
 export async function notifyBrowsers(env: Env, happened: Happened): Promise<void> {
   if (env.EXTENSION && (env.TENANT === undefined || (await env.EXTENSION.off?.(env, env.TENANT)))) return;
   const { results } = await env.DB.prepare(
     "SELECT endpoint, p256dh, auth, origin, new_messages, relay_failures, previews, muted FROM push_subscriptions WHERE user_id = ? AND seen_at > ? ORDER BY seen_at DESC LIMIT ?",
   ).bind(owner(env), Date.now() - FORGET_AFTER_MS, DEVICES).all<Row>();
-  const wanting = results.filter((d) => (happened.kind === "message" ? d.new_messages : d.relay_failures) && !(JSON.parse(d.muted) as string[]).includes(happened.inbox.id));
+  const wanting = results.filter((d) => (happened.kind === "message" ? d.new_messages : d.relay_failures) && !(JSON.parse(d.muted) as string[]).includes(happened.inbox.id) && !quiet(happened, JSON.parse(d.muted) as string[]));
   if (!wanting.length) return;
   const key = await vapidKey(env);
   await Promise.all(wanting.map((d) => send(env, key, d, notice(happened, !!d.previews))));

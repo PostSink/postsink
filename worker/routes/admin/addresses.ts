@@ -38,11 +38,11 @@ const withMode = (set: { mode?: "rule_only"; off?: boolean } | undefined, mode: 
 
 async function putAddress(c: Context<{ Bindings: Env }>, adding: boolean) {
   const inbox = await getInboxById(c.env, c.req.param("id") ?? "");
-  if (!inbox) return err(c, 404, "not_found", "Inbox not found");
+  if (!inbox) return err(c, 404, "not_found", "Category not found");
   const body = (await c.req.json().catch(() => null)) as AddressBody;
   const address = typeof body?.address === "string" ? body.address.trim().toLowerCase() : "";
   const known = inbox.forward_to.includes(address);
-  if (!adding && !known) return err(c, 404, "not_found", "That address isn't on this inbox.", "address");
+  if (!adding && !known) return err(c, 404, "not_found", "That address isn't on this category.", "address");
   if (adding && !isEmail(address)) return err(c, 400, "validation", "Enter a valid email address.", "address");
   if (adding && known) return err(c, 400, "validation", "That address is already a relay here.", "address");
 
@@ -76,10 +76,10 @@ addresses.patch("/inboxes/:id/addresses", (c) => putAddress(c, false));
 
 addresses.delete("/inboxes/:id/addresses", async (c) => {
   const inbox = await getInboxById(c.env, c.req.param("id"));
-  if (!inbox) return err(c, 404, "not_found", "Inbox not found");
+  if (!inbox) return err(c, 404, "not_found", "Category not found");
   const body = (await c.req.json().catch(() => null)) as AddressBody;
   const address = typeof body?.address === "string" ? body.address.trim().toLowerCase() : "";
-  if (!inbox.forward_to.includes(address)) return err(c, 404, "not_found", "That address isn't on this inbox.", "address");
+  if (!inbox.forward_to.includes(address)) return err(c, 404, "not_found", "That address isn't on this category.", "address");
   const forward_to = inbox.forward_to.filter((a) => a !== address);
   const modes = { ...inbox.forward_modes };
   delete modes[address];
@@ -93,7 +93,7 @@ addresses.post("/inboxes/:id/addresses/test", async (c) => {
   const inbox = await getInboxById(c.env, c.req.param("id"));
   const body = (await c.req.json().catch(() => null)) as AddressBody;
   const address = typeof body?.address === "string" ? body.address.trim().toLowerCase() : "";
-  if (!inbox || !inbox.forward_to.includes(address)) return err(c, 404, "not_found", "That address isn't on this inbox.");
+  if (!inbox || !inbox.forward_to.includes(address)) return err(c, 404, "not_found", "That address isn't on this category.");
   if (!inbox.sender_email && !managedEmail(c.env)) return err(c, 400, "validation", "Choose the address emails are sent from first.", "sender_email");
   const wait = await tooManyTests(c);
   if (wait) return wait;

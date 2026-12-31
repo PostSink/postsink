@@ -133,6 +133,14 @@ export async function resealStored(env: Env, batch = 50): Promise<boolean> {
       }
     },
   );
+  if (current) await each<{ id: string; signing_secret: string; turnstile_secret: string }>(
+    (a) => `SELECT id, signing_secret, turnstile_secret FROM sources WHERE (${sealedNeeding("signing_secret")} OR ${sealedNeeding("turnstile_secret")}) AND id > ${a} ORDER BY id LIMIT ?`,
+    "id",
+    async (r) => {
+      if (isSealed(r.signing_secret)) await redo(r.signing_secret, `source-signing:${r.id}`, (v) => env.DB.prepare("UPDATE sources SET signing_secret = ? WHERE id = ? AND signing_secret = ?").bind(v, r.id, r.signing_secret).run());
+      if (isSealed(r.turnstile_secret)) await redo(r.turnstile_secret, `source-turnstile:${r.id}`, (v) => env.DB.prepare("UPDATE sources SET turnstile_secret = ? WHERE id = ? AND turnstile_secret = ?").bind(v, r.id, r.turnstile_secret).run());
+    },
+  );
   return touched >= batch;
 }
 
@@ -144,7 +152,7 @@ export const turnstileContext = (inboxId: string) => `turnstile:${inboxId}`;
 export const sealTurnstile = async (env: Env, inboxId: string, secret: string) => (secret ? seal(env, secret, turnstileContext(inboxId)) : "");
 
 /** An inbox's Turnstile secret as stored, opened. Values from before they were encrypted are read as they are; null when it can't be opened. */
-export async function openTurnstile(env: Env, inboxId: string, stored: string): Promise<string | null> {
+export async function openTurnstile(env: Env, context: string, stored: string): Promise<string | null> {
   if (!stored) return "";
-  return isSealed(stored) ? unseal(env, stored, turnstileContext(inboxId)) : stored;
+  return isSealed(stored) ? unseal(env, stored, context) : stored;
 }

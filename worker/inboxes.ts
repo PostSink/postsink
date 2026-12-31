@@ -47,6 +47,7 @@ export interface InboxRow {
   created_at: number;
   updated_at: number;
   user_id: string;
+  one: number;
 }
 
 export type InternalInbox = Inbox & { _turnstile_secret: string; _signing_secret: string; _owner: string };
@@ -62,6 +63,7 @@ function parseJson<T>(s: string, fallback: T): T {
 export function rowToInbox(r: InboxRow): InternalInbox {
   return {
     id: r.id,
+    one: !!r.one,
     slug: r.slug,
     short: r.short ?? null,
     name: r.name,
@@ -234,6 +236,7 @@ export function rowToKey(r: Record<string, unknown>): ApiKey {
     id: r.id as string,
     inbox_id: r.mapping_id as string,
     name: r.name as string,
+    source_id: (r.source_id as string | null) ?? null,
     scope: r.scope === "read" || r.scope === "hook" ? r.scope : "send",
     prefix: r.prefix as string,
     created_at: r.created_at as number,
@@ -370,7 +373,7 @@ export function parseInboxInput(body: unknown, existing?: InternalInbox, managed
     if (!allowed_origins.includes(n)) allowed_origins.push(n);
   }
   if (mode === "browser" && allowed_origins.length === 0) {
-    throw new ValidationError("Browser inboxes need at least one allowed origin", "allowed_origins");
+    throw new ValidationError("Website categories need at least one allowed origin", "allowed_origins");
   }
 
   let turnstile_secret: string | undefined;

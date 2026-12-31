@@ -41,7 +41,7 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
   const [problem, setProblem] = useState<Problem | null>(null);
   useGuide("add-relay");
 
-  const keys = [["inbox", inbox.id], ["destinations"], ...MAIL_KEYS];
+  const keys = [["destinations"], ...MAIL_KEYS];
   const create = useApiMutation(() => type === "email"
     ? api(`/inboxes/${inbox.id}/addresses`, { method: "POST", body: { address: cfg.address, mode: "rule_only", ...(inbox.sender_email || managed ? {} : { sender_email: senderEmail(sender), forward_provider: sender.forward_provider }) } })
     : api(`/inboxes/${inbox.id}/destinations`, { method: "POST", body: { type, name, mode: "rule_only", config: cfg } }), keys);
@@ -51,7 +51,7 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
   const choices = known?.choices ?? [];
 
   const set = (k: string, v: string) => { setCfg((c) => ({ ...c, [k]: v })); setProblem(null); };
-  const full = type === "email" ? emails >= 10 : destinations >= 5;
+  const full = type === "email" ? emails >= 10 : destinations >= 20;
   const filled = type === "email" ? !!cfg.address?.trim() && (managed || !!inbox.sender_email || !!senderEmail(sender))
     : type === "telegram" ? !!cfg.token && !!cfg.chat_id : type === "ntfy" ? !!cfg.topic : !!cfg.url;
 
@@ -67,12 +67,12 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
   };
 
   const text = (key: string, label: string, props: React.ComponentProps<typeof Input> = {}, help?: React.ReactNode, after?: React.ReactNode) => (
-    <label className="flex flex-col gap-1.5 font-medium">{label}
+    <label className="flex flex-col gap-1.5 text-xs font-medium">{label}
       <span className="flex gap-2">
         <Input className={settingsField} autoComplete="off" spellCheck={false} value={cfg[key] ?? ""} onChange={(e) => set(key, e.target.value)} aria-invalid={problem?.field === key} {...props} />
         {after}
       </span>
-      {problem?.field === key ? <span className="text-[13px] font-normal text-destructive">{problem.message}</span> : help && <span className="text-[13px] font-normal text-muted-foreground">{help}</span>}
+      {problem?.field === key ? <span className="text-xs font-normal text-destructive">{problem.message}</span> : help && <span className="text-xs font-normal text-muted-foreground">{help}</span>}
     </label>
   );
   const shown = problem && !["url", "token", "chat_id", "topic", "server", "secret", "address"].includes(problem.field ?? "") ? problem : null;
@@ -84,40 +84,40 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
         <Button variant="outline" className={settingsButton} onClick={onClose}>Cancel</Button>
         <Button type="submit" form="add-relay" data-tour="relay-submit" className={settingsButton} disabled={!filled || full || create.isPending}>{create.isPending && <Loader2 className="animate-spin" />}Add relay</Button>
       </div>}>
-      <form id="add-relay" onSubmit={submit} className="flex flex-col gap-6">
+      <form id="add-relay" onSubmit={submit} className="flex flex-col gap-5">
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" role="group" aria-label="Type" data-tour="relay-types">
           {TYPES.map(([id, title, hint]) => {
             const off = !!refusedFor(id);
             return (
-              <button key={id} type="button" aria-pressed={type === id} disabled={off} onClick={() => { setType(id); setCfg({}); setName(""); setProblem(null); }} className={cn(choiceTile(type === id), "px-3.5 py-3 disabled:cursor-default disabled:opacity-45")}>
-                <span className="block font-semibold">{title}</span><span className="text-[13px] text-muted-foreground">{off ? note : hint}</span>
+              <button key={id} type="button" aria-pressed={type === id} disabled={off} onClick={() => { setType(id); setCfg({}); setName(""); setProblem(null); }} className={cn(choiceTile(type === id), "px-3 py-2 disabled:cursor-default disabled:opacity-45")}>
+                <span className="block font-medium">{title}</span><span className="text-xs text-muted-foreground">{off ? note : hint}</span>
               </button>
             );
           })}
         </div>
-        {why && <p className="-mt-3 text-[13px] text-muted-foreground">{why}</p>}
+        {why && <p className="-mt-3 text-xs text-muted-foreground">{why}</p>}
 
         {type === "email" && (
           <div className="flex flex-col gap-2">
-            <span className="font-medium">Send to</span>
+            <span className="text-xs font-medium">Send to</span>
             {choices.length > 0 ? (
               <div className="flex flex-wrap gap-2" role="group" aria-label="Send to">
                 {choices.map((c) => (
-                  <button key={c.email} type="button" aria-pressed={cfg.address === c.email} disabled={!c.usable || inbox.forward_to.includes(c.email)} onClick={() => set("address", c.email)} className={cn(choiceTile(cfg.address === c.email), "px-3.5 py-2.5 text-left break-all disabled:cursor-default disabled:opacity-45")}>
-                    {c.email}{!c.usable && <span className="block text-[13px] text-muted-foreground">{c.note}</span>}
+                  <button key={c.email} type="button" aria-pressed={cfg.address === c.email} disabled={!c.usable || inbox.forward_to.includes(c.email)} onClick={() => set("address", c.email)} className={cn(choiceTile(cfg.address === c.email), "px-3 py-2 text-left break-all disabled:cursor-default disabled:opacity-45")}>
+                    {c.email}{!c.usable && <span className="block text-xs text-muted-foreground">{c.note}</span>}
                   </button>
                 ))}
               </div>
             ) : (
-              <p className="text-[13px] text-muted-foreground">{managed ? "No address is verified yet." : "No address has had a test delivered yet."}</p>
+              <p className="text-xs text-muted-foreground">{managed ? "No address is verified yet." : "No address has had a test delivered yet."}</p>
             )}
-            <span className="text-[13px] text-muted-foreground">{managed ? "Only verified addresses are listed." : "Only addresses that have had a test email delivered are listed."} <Link className="underline underline-offset-2" to="/settings?tab=destinations">{managed ? "Add or verify one in Account settings" : "Add or test one in Account settings"}</Link>.</span>
+            <span className="text-xs text-muted-foreground">{managed ? "Only verified addresses are listed." : "Only addresses that have had a test email delivered are listed."} <Link className="underline underline-offset-2" to="/settings?tab=destinations">{managed ? "Add or verify one in Account settings" : "Add or test one in Account settings"}</Link>.</span>
           </div>
         )}
         {(type === "discord" || type === "slack") && text("url", type === "discord" ? "Webhook URL" : "Incoming webhook URL",
           { type: "password", placeholder: type === "discord" ? "https://discord.com/api/webhooks/…" : "https://hooks.slack.com/services/…" }, "Stored encrypted and never shown again.")}
         {type === "webhook" && <>
-          {text("url", "Endpoint URL", { placeholder: "https://api.example.com/hooks" }, "Each message is posted as it arrived, never with your keys or cookies. Stored encrypted.")}
+          {text("url", "Endpoint URL", { placeholder: "https://api.example.com/hooks" }, "Each post is sent on as it arrived, never with your keys or cookies. Stored encrypted.")}
           {text("secret", "Signing secret (optional)", { type: "password" }, <>Adds <code>X-PostSink-Signature-V2</code>, a timestamped HMAC-SHA256 of the body.</>)}
         </>}
         {type === "telegram" && <>
@@ -131,7 +131,7 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
           {text("token", "Access token (optional)", { type: "password", placeholder: "tk_…" })}
         </>}
         {type !== "email" && (
-          <label className="flex flex-col gap-1.5 font-medium">Name (optional)
+          <label className="flex flex-col gap-1.5 text-xs font-medium">Name (optional)
             <Input className={settingsField} value={name} onChange={(e) => setName(e.target.value)} placeholder={TYPES.find((t) => t[0] === type)![1]} />
           </label>
         )}
@@ -143,10 +143,10 @@ export function AddRelay({ inbox, emails, destinations, onClose }: { inbox: Inbo
           </div>
         )}
 
-        <p className="text-[13px] text-muted-foreground" data-tour="relay-rule-note">A new relay receives nothing until a relay rule sends messages to it. Add one under <Link className="underline underline-offset-2" to={`?tab=rules`} onClick={onClose}>Rules</Link>.</p>
+        <p className="text-xs text-muted-foreground" data-tour="relay-rule-note">A new relay receives nothing until a relay rule sends posts to it. Add one under <Link className="underline underline-offset-2" to={`?tab=rules`} onClick={onClose}>Rules</Link>.</p>
 
-        {full && <p className="text-[13px] text-muted-foreground">{type === "email" ? "10 addresses is the most per inbox." : "5 chat, push and webhook relays is the most per inbox."}</p>}
-        {shown && <p className="text-[13px] text-destructive" role="alert">{shown.message}</p>}
+        {full && <p className="text-xs text-muted-foreground">{type === "email" ? "10 addresses is the most." : "20 chat, push and webhook relays is the most."}</p>}
+        {shown && <p className="text-xs text-destructive" role="alert">{shown.message}</p>}
         {(problem?.code === "forwarding_needs_cloudflare" || problem?.code === "forwarding_needs_resend") && <ConfigureProvider provider={problem.code === "forwarding_needs_resend" ? "resend" : "cloudflare"} />}
         {(problem?.code === "sender_untested" || problem?.code === "recipient_untested") && <Button asChild variant="outline" className={cn(settingsButton, "self-start")}><Link to="/settings?tab=providers">Open Account settings to send a test</Link></Button>}
         {problem?.code === "recipient_unverified" && <Button asChild variant="outline" className={cn(settingsButton, "self-start")}><Link to="/settings?tab=destinations">Open Account settings to verify it</Link></Button>}

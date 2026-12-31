@@ -1,8 +1,8 @@
 // Inboxes, and the chat, push and webhook relays (destinations) on them.
 
 import { parseRules } from "../../match";
-import { claimAddress, claimNewAddress, releaseAddress } from "../../shards";
-import { newShortAddress } from "../../address";
+import { claimAddress, releaseAddress } from "../../shards";
+import { freshShort } from "../../one";
 import { DESTINATION_TYPES, MAX_DESTINATIONS_PER_INBOX, deliverRow, noticeFrom, parseDestinationConfig, rowToDestination, sealConfig, type DestinationRow } from "../../destinations";
 import { Hono } from "hono";
 import type { Env } from "../../env";
@@ -33,19 +33,6 @@ async function withDefaultEmail(env: Env, input: InboxInput): Promise<InboxInput
   return (await forwardingProblem(env, offered)) ? input : offered;
 }
 
-/**
- * A short address (address.ts) no inbox has: not on this database, and, with shards, taken in the map before the inbox is
- * written, as the long address is. With 60 random bits a second try is all but never needed; the loop is there so it is never wrong.
- */
-async function freshShort(env: Env): Promise<string> {
-  for (let tries = 0; ; tries++) {
-    const short = newShortAddress();
-    const here = await env.DB.prepare("SELECT 1 FROM mappings WHERE short = ?1 OR slug = ?1").bind(short).first();
-    if (!here && (await claimNewAddress(env, short))) return short;
-    if (tries >= 5) throw new Error("Couldn't find a free short address.");
-  }
-}
-
 inboxes.get("/inboxes", async (c) => {
   return c.json({ ok: true, inboxes: await listInboxesWithStats(c.env, { totals: c.req.query("totals") === "1" }) });
 });
@@ -60,10 +47,10 @@ inboxes.post("/inboxes", async (c) => {
     throw e;
   }
   const mine = ownedBy(c.env);
-  const have = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM mappings WHERE ${mine.sql}`).bind(...mine.args).first<{ n: number }>())?.n ?? 0;
+  const have = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM mappings WHERE one = 0 AND ${mine.sql}`).bind(...mine.args).first<{ n: number }>())?.n ?? 0;
   if (c.env.TENANT !== undefined && c.env.EXTENSION) {
     const plan = await c.env.EXTENSION.limits(c.env, c.env.TENANT);
-    if (have >= plan.inboxes) return err(c, 403, "plan_limit", `Your plan allows ${plan.inboxes} inboxes. Delete one you don't use to make another.`);
+    if (have >= plan.inboxes) return err(c, 403, "plan_limit", `Your plan allows ${plan.inboxes} categories. Delete one you don't use to make another.`);
   }
   input = await withDefaultEmail(c.env, input);
   const blocked = await checkForwarding(c, input);
@@ -102,7 +89,7 @@ inboxes.post("/inboxes", async (c) => {
 
 inboxes.get("/inboxes/:id", async (c) => {
   const m = await getInboxById(c.env, c.req.param("id"));
-  if (!m) return err(c, 404, "not_found", "Inbox not found");
+  if (!m) return err(c, 404, "not_found", "Category not found");
   const keys = (await c.env.DB.prepare("SELECT * FROM api_keys WHERE mapping_id = ? ORDER BY created_at DESC").bind(m.id).all()).results.map(rowToKey);
   const destinations = (await destinationRows(c.env, m.id)).map(rowToDestination);
   return c.json({ ok: true, inbox: publicInbox(m), keys, destinations });
@@ -110,11 +97,12 @@ inboxes.get("/inboxes/:id", async (c) => {
 
 inboxes.patch("/inboxes/:id", async (c) => {
   const existing = await getInboxById(c.env, c.req.param("id"));
-  if (!existing) return err(c, 404, "not_found", "Inbox not found");
+  if (!existing) return err(c, 404, "not_found", "Category not found");
   const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   let input;
   try {
-    input = parseInboxInput(body, existing, !!c.env.EXTENSION?.email);
+    // Who may post to the one inbox is up to its sources.
+    input = parseInboxInput(existing.one ? { ...body, mode: "server", kind: existing.kind, allowed_origins: [] } : body, existing, !!c.env.EXTENSION?.email);
   } catch (e) {
     if (e instanceof ValidationError) return err(c, 400, "validation", e.message, e.field);
     throw e;
@@ -135,7 +123,7 @@ inboxes.patch("/inboxes/:id", async (c) => {
       Date.now(), existing.id, ...ownedBy(c.env).args,
     )
     .run();
-  if (input.honeypot_field !== existing.honeypot_field) await setSpamTrap(c.env, existing.id, input.honeypot_field);
+  if (input.honeypot_field !== existing.honeypot_field) await setSpamTrap(c.env, existing.id, input.honeypot_field, existing.one);
   // An address taken off the list is no longer a relay any rule can name.
   for (const gone of existing.forward_to.filter((a) => !input.forward_to.includes(a))) await forgetTarget(c.env, existing.id, emailTargetId(gone));
   return c.json({ ok: true, inbox: publicInbox((await getInboxById(c.env, existing.id))!) });
@@ -145,6 +133,7 @@ inboxes.delete("/inboxes/:id", async (c) => {
   // Looked up with the owner clause here too, not only in ../admin.ts: nothing below is deleted unless the inbox is the account's.
   const inbox = await getInboxById(c.env, c.req.param("id"));
   if (!inbox) return c.json({ ok: true });
+  if (inbox.one) return err(c, 400, "validation", "Your inbox can't be deleted. Remove its sources to stop it taking posts.");
   const id = inbox.id;
   const mine = ownedBy(c.env);
   const theirs = (column: string) => ownedMessages(c.env, column);
@@ -164,7 +153,7 @@ inboxes.delete("/inboxes/:id", async (c) => {
 
 inboxes.post("/inboxes/:id/destinations", async (c) => {
   const m = await getInboxById(c.env, c.req.param("id"));
-  if (!m) return err(c, 404, "not_found", "Inbox not found");
+  if (!m) return err(c, 404, "not_found", "Category not found");
   const body = (await c.req.json().catch(() => null)) as { type?: unknown; name?: unknown; config?: unknown; rules?: unknown; mode?: unknown } | null;
   if (typeof body?.type !== "string" || !(DESTINATION_TYPES as string[]).includes(body.type)) return err(c, 400, "validation", "Choose Discord, Slack, Telegram, ntfy or Webhook.", "type");
   const parsed = parseDestinationConfig(body.type, body.config);

@@ -24,9 +24,9 @@ export function SenderFields({ d, set }: { d: Draft; set: (patch: Partial<Draft>
     <div className="flex flex-col gap-4">
       <div className="grid gap-2.5 sm:grid-cols-2" role="group" aria-label="Send with">
         {(["cloudflare", "resend"] as const).map((p) => (
-          <button key={p} type="button" aria-pressed={provider === p} onClick={() => set({ forward_provider: p, sender_domain: "" })} className={cn(choiceTile(provider === p), "px-3.5 py-3")}>
-            <span className="block font-semibold">{providerName(p)}</span>
-            <span className="text-[13px] text-muted-foreground">{(p === "resend" ? data.instance.resend.configured : data.instance.cloudflare.configured) ? (p === "cloudflare" ? "Ready" : "Connected") : p === "cloudflare" ? "No domain yet" : "Not connected"}</span>
+          <button key={p} type="button" aria-pressed={provider === p} onClick={() => set({ forward_provider: p, sender_domain: "" })} className={cn(choiceTile(provider === p), "px-3 py-2")}>
+            <span className="block font-medium">{providerName(p)}</span>
+            <span className="text-xs text-muted-foreground">{(p === "resend" ? data.instance.resend.configured : data.instance.cloudflare.configured) ? (p === "cloudflare" ? "Ready" : "Connected") : p === "cloudflare" ? "No domain yet" : "Not connected"}</span>
           </button>
         ))}
       </div>

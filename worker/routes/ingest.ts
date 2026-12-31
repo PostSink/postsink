@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Env } from "../env";
 import { hashVisitor, sha256Hex } from "../crypto";
-import { getInboxBySlug, keySeen } from "../inboxes";
+import { getInboxBySlug, keySeen, type InternalInbox } from "../inboxes";
 import { originAllowed, requestOrigin } from "../origins";
 import { HARD_VALUE_CAP, MAX_BODY_BYTES, MAX_FIELDS, PayloadError, parseEntries, readCapped, toFields, type Fields } from "../payload";
 import { keptHeaders, type Received } from "../stored";
@@ -12,8 +12,12 @@ import { SIGNING_SCHEMES, signatureHeaderPresent, verifySignature } from "../sig
 import { edgeAllows, hit, limitKey } from "../ratelimit";
 import { verifyTurnstile } from "../turnstile";
 import { acceptMessage, recordMessage, type SubmissionMeta } from "../pipeline";
-import { allMatches, countHits, firstMatch, listRules, trapRuleId, checkCode } from "../rules";
+import { allMatches, asksWho, countHits, firstMatch, labelsOf, listRules, sorting, trapRuleId, checkCode } from "../rules";
+import { asSource, listSources, sourceSeen, sourcesOfOlder, type InternalSource } from "../sources";
+import { appliesTo } from "../../shared/rules";
+import { schemeOf } from "../../shared/sources";
 import { envelopeFrom } from "../envelope";
+import type { Rule } from "../../shared/rules";
 import { envFor } from "../shards";
 import { limitsFor } from "../bodies";
 import { maybeRunMaintenance } from "../maintenance";
@@ -103,10 +107,15 @@ export const FORM_DAY_SHARE = 10;
 /** `/v1/in/:id` is the address; `/v1/send/:id` is the original one, which forms already out there keep using. */
 const PATHS = ["/in/:slug", "/send/:slug"] as const;
 
+/** What an inbox lets in. An older one is read off its own settings. */
+const sourcesFor = async (env: Env, inbox: InternalInbox): Promise<InternalSource[]> => (inbox.one ? listSources(env, inbox.id) : sourcesOfOlder(inbox));
+const ofWebsite = (sources: InternalSource[], origin: string) => sources.filter((s) => s.type === "website" && originAllowed(origin, s.allowed_origins)).sort((a, b) => Number(b.enabled) - Number(a.enabled))[0];
+const websiteFor = async (env: Env, inbox: InternalInbox, origin: string) => ofWebsite(await sourcesFor(await envFor(env, inbox._owner), inbox), origin);
+
 const preflight = async (c: Ctx) => {
   const inbox = await getInboxBySlug(c.env, c.req.param("slug") ?? "");
   const origin = c.req.header("Origin");
-  if (!inbox || inbox.mode !== "browser" || !origin || !originAllowed(origin, inbox.allowed_origins)) {
+  if (!inbox || !origin || !(await websiteFor(c.env, inbox, origin))) {
     return new Response(null, { status: 403, headers: { Vary: "Origin" } });
   }
   return new Response(null, { status: 204, headers: corsHeaders(new URL(origin).origin) });
@@ -128,104 +137,158 @@ const receive = async (c: Ctx) => {
   // The account's plan, read once for the whole request. Looked up before anything is read: how much may be read depends on it.
   const account = env.TENANT && env.EXTENSION ? await env.EXTENSION.limits(env, env.TENANT) : null;
   const limits = await limitsFor(env, account);
-  // Website forms are posted by strangers' browsers and never need to be large. With accounts, the plan's figure is the one.
-  const keyLimit = inbox.mode === "browser" && env.TENANT === undefined ? MAX_BODY_BYTES : limits.maxBytes;
+  const sources = await sourcesFor(env, inbox);
 
   const ip = c.req.header("CF-Connecting-IP") ?? "";
   const country = c.req.header("CF-IPCountry") ?? null;
+  const visitorHash = ip ? await hashVisitor(env, ip) : null;
+  const headers = c.req.raw.headers;
 
-  // 1) Coarse per-IP flood guard (no D1 involved). Website forms only: services such as GitHub and Stripe deliver everyone's
-  // webhooks from the same few addresses. Server inboxes are limited per inbox once the request has authenticated.
+  // 1) How this request says who it is from: a signature one of the sources checks, a key, or being a website's form. That is only
+  // a claim until step 3, and it is settled here once: a request never gets to try another way in when the one it chose fails.
+  const signed = sources.filter((s) => schemeOf(s.type) && signatureHeaderPresent(schemeOf(s.type), headers));
+  const websites = sources.some((s) => s.type === "website");
+  const key = signed.length || !(inbox.one || inbox.mode === "server") ? null : extractKey(c);
+  const from = requestOrigin(c.req.raw);
+  const claim: "signature" | "key" | "website" = signed.length ? "signature" : key || !websites || (inbox.one && !from) ? "key" : "website";
+  // Website forms are posted by strangers' browsers and never need to be large. With accounts, the plan's figure is the one.
+  const mostBytes = claim === "signature" ? limits.signedBytes : claim === "website" && env.TENANT === undefined ? MAX_BODY_BYTES : limits.maxBytes;
+
+  // Coarse per-IP flood guard (no D1 involved). Services such as GitHub and Stripe deliver everyone's webhooks from the same few
+  // addresses, so those are counted per inbox too; an older server inbox is only limited once the request has authenticated.
   const tooMany: Reply = { status: 429, code: "rate_limited", message: "Too many requests", headers: { "Retry-After": "60" } };
-  if (inbox.mode === "browser" && !(await withinEdgeLimit(env, `ip:${limitKey(ip || "unknown")}`))) return reply(c, tooMany);
+  const sender = limitKey(ip || "unknown");
+  if (claim === "website" ? !(await withinEdgeLimit(env, `ip:${sender}`)) : inbox.one && !(await withinEdgeLimit(env, `pre:${inbox.id}:${sender}`))) return reply(c, tooMany);
 
-  // 2) Authenticate the caller according to the inbox's mode.
-  let authVia: SubmissionMeta["authVia"];
-  let identity: string; // what the per-inbox rate limit is keyed on
+  let sent: InternalSource | undefined;
   let origin: string | null = null;
   let cors: Record<string, string> = {};
-  /** Set when the request was verified by signature: the exact bytes that were signed, parsed afterwards. */
-  let signedBody: Uint8Array | null = null;
+  if (claim === "website") {
+    sent = from ? ofWebsite(sources, from) : undefined;
+    if (!sent) return reply(c, { status: 403, code: "origin_not_allowed", message: "This website isn't allowed to send messages through this form." });
+    origin = from;
+    cors = corsHeaders(new URL(from!).origin);
+  }
+  const withCors = (r: Reply): Response => reply(c, { ...r, headers: { ...cors, ...(r.headers ?? {}) } });
 
-  if (inbox.mode === "server") {
-    const scheme = inbox.signing_scheme;
-    if (scheme && signatureHeaderPresent(scheme, c.req.raw.headers)) {
-      // A signature header means "check the signature": a failure is final and never falls back to another credential.
-      let bytes: Uint8Array;
-      try {
-        bytes = await readCapped(c.req.raw, limits.signedBytes);
-      } catch (e) {
-        if (e instanceof PayloadError) return reply(c, { status: e.status, code: e.code, message: e.message });
-        throw e;
-      }
-      const secret = await unseal(env, inbox._signing_secret, `signing:${inbox.id}`);
-      const result = secret ? await verifySignature(scheme, secret, c.req.raw.headers, bytes) : { ok: false as const, reason: "The signing secret on this inbox can't be read. Set it again." };
-      if (!result.ok) {
-        // Its own bucket: forged requests must not be able to use up the allowance of the real sender.
-        if (!(await withinEdgeLimit(env, `sigfail:${inbox.id}`))) return reply(c, tooMany);
-        // The sender is told no, and the attempt is kept in Spam with the reason so a misconfigured webhook can be diagnosed from the
-        // dashboard. What's kept is unverified, so it's capped (an attacker shouldn't be able to fill the database) and never emailed.
-        const failures = await hit(env, `sigfail:${inbox.id}`, 3600, MAX_RECORDED_SIGNATURE_FAILURES_PER_HOUR);
-        if (failures.count <= MAX_RECORDED_SIGNATURE_FAILURES_PER_HOUR && (await room("spam"))) {
-          await recordMessage(env, {
-            inbox, status: "filtered", error: { code: "invalid_signature", message: result.reason },
-            // Anyone can make these up, so only a modest body is worth keeping; the reason matters more than the body.
-            received: { bytes: bytes.length <= MAX_BODY_BYTES ? bytes : new Uint8Array(0), headers: keptHeaders(c.req.raw.headers) },
-            meta: { visitorHash: ip ? await hashVisitor(env, ip) : null, country, origin: c.req.header("Origin") ?? null, userAgent: c.req.header("User-Agent") ?? null, authVia: "signature", toR2: limits.r2, startedAt },
-          });
-        }
-        return reply(c, { status: 401, code: "invalid_signature", message: result.reason });
-      }
-      signedBody = bytes;
+
+  /** The body, read once. A larger one, or one that can't be read as what it says it is, throws. */
+  let bytes: Uint8Array | null = null;
+  const body = async () => (bytes ??= await readCapped(c.req.raw, mostBytes));
+  /** What rules look at. `authVia` and the source are null while they are only claimed. */
+  const envelopeOf = (entries: [string, unknown][], raw: Uint8Array, who: { auth: string | null; source: string | null; trap: string }, categories?: string[]) => envelopeFrom({
+    entries, bytes: raw, headers: Object.fromEntries(headers), country: (c.req.raw.cf?.country as string | undefined) ?? country,
+    ip: ip || null, visitor: visitorHash, ...who, categories,
+  });
+  const allRules = inbox.one ? await listRules(env, inbox.id, true) : null;
+  const dropped = async (rule: Rule, redirect: string | null) => {
+    await env.DB.batch([env.DB.prepare("UPDATE mappings SET dropped_count = dropped_count + 1 WHERE id = ?").bind(inbox.id), ...countHits(env, [rule])]);
+    return inbox.drop_response === "forbid" ? withCors({ status: 403, code: "rejected", message: "Submission rejected" }) : withCors({ status: created, data: { id: crypto.randomUUID() }, redirect });
+  };
+  // The original address has always answered 200 and sites may check for exactly that.
+  const created = new URL(c.req.url).pathname.startsWith("/v1/in/") ? 201 : 200;
+
+  // 2) Stage 1, drop, before any secret is checked: what is unwanted costs nothing more and never shows up as a failed check. Rules
+  // that ask who sent it (a source, a kind of sign-in) can't be answered yet and are looked at again below.
+  const early = (allRules ?? []).filter((r) => r.stage === "drop" && !asksWho(r));
+  if (early.length && inbox.status === "active") {
+    try {
+      const raw = await body();
+      const { bytes: inner, contentType } = unwrapGithub({ bytes: raw, headers: keptHeaders(headers) }, claim === "website" ? "origin" : null);
+      const { entries } = await parseEntries(inner, contentType).catch(() => ({ entries: [] as [string, unknown][] }));
+      const drop = firstMatch(early, "drop", envelopeOf(entries, raw, { auth: null, source: null, trap: "" }));
+      if (drop) return await dropped(drop, null);
+    } catch (e) {
+      if (e instanceof PayloadError) return withCors({ status: e.status, code: e.code, message: e.message });
+      throw e;
     }
   }
 
-  if (signedBody) {
-    // Verified by signature above. Signed requests share one rate-limit bucket per inbox (the provider's addresses vary).
+  // 3) Verify the sender. This is the first of the checks: unless a source vouches for the request, it goes no further.
+  let authVia: SubmissionMeta["authVia"];
+  let identity: string; // what the per-source rate limit is keyed on
+  if (claim === "website") {
+    authVia = "origin";
+    identity = `ip:${await hashVisitor(env, sender)}`; // a /64 for IPv6 (ratelimit.ts)
+  } else if (claim === "signature") {
+    // A signature header means "check the signature": a failure is final and never falls back to another credential.
+    let raw: Uint8Array;
+    try {
+      raw = await body();
+    } catch (e) {
+      if (e instanceof PayloadError) return reply(c, { status: e.status, code: e.code, message: e.message });
+      throw e;
+    }
+    let reason = "Signature mismatch.";
+    // Several sources can sign the same way (two GitHub repositories, each with its own secret). Whichever secret fits is the sender.
+    for (const s of signed) {
+      const secret = await unseal(env, s._secret, s._secretContext);
+      const result = secret ? await verifySignature(schemeOf(s.type), secret, headers, raw) : { ok: false as const, reason: "The signing secret on this inbox can't be read. Set it again." };
+      if (result.ok) { sent = s; break; }
+      reason = result.reason;
+    }
+    if (!sent) {
+      // Its own bucket: forged requests must not be able to use up the allowance of the real sender.
+      if (!(await withinEdgeLimit(env, `sigfail:${inbox.id}`))) return reply(c, tooMany);
+      // The sender is told no, and the attempt is kept in Spam with the reason so a misconfigured webhook can be diagnosed from the
+      // dashboard. What's kept is unverified, so it's capped (an attacker shouldn't be able to fill the database) and never emailed.
+      const failures = await hit(env, `sigfail:${inbox.id}`, 3600, MAX_RECORDED_SIGNATURE_FAILURES_PER_HOUR);
+      if (failures.count <= MAX_RECORDED_SIGNATURE_FAILURES_PER_HOUR && (await room("spam"))) {
+        const claimed = signed.length === 1 ? signed[0] : null;
+        await recordMessage(env, {
+          inbox: asSource(inbox, claimed, "signature"), status: "filtered", error: { code: "invalid_signature", message: reason },
+          // Anyone can make these up, so only a modest body is worth keeping; the reason matters more than the body.
+          received: { bytes: raw.length <= MAX_BODY_BYTES ? raw : new Uint8Array(0), headers: keptHeaders(headers) },
+          meta: { visitorHash, country, origin: c.req.header("Origin") ?? null, userAgent: c.req.header("User-Agent") ?? null, authVia: "signature", toR2: limits.r2, startedAt, sourceId: claimed?.id },
+        });
+      }
+      return reply(c, { status: 401, code: "invalid_signature", message: reason });
+    }
+    // Signed requests share one rate-limit bucket per source (the provider's addresses vary).
     authVia = "signature";
-    identity = `sig:${inbox.id}`;
+    identity = `sig:${sent.id || inbox.id}`;
     origin = c.req.header("Origin") ?? null;
-  } else if (inbox.mode === "server") {
-    const found = extractKey(c);
-    if (!found) {
+  } else {
+    if (!key) {
+      if (inbox.one && !sources.length) return reply(c, { status: 403, code: "no_sources", message: "This inbox doesn't take posts yet. Its owner needs to add a source under Connect." });
       // A signature on a request to an inbox that doesn't check signatures: say so, rather than asking for a header the sender may not be able to set.
-      const unchecked = !inbox.signing_scheme && SIGNING_SCHEMES.some((s) => signatureHeaderPresent(s, c.req.raw.headers));
+      const unchecked = SIGNING_SCHEMES.some((s) => signatureHeaderPresent(s, headers));
+      if (inbox.one && websites && !unchecked && !from) return reply(c, { status: 401, code: "missing_api_key", message: "Nothing says who this is from. A form has to be posted from a website this inbox allows; anything else needs a key or a signature." });
+      const signs = sources.some((s) => schemeOf(s.type));
       const message = unchecked
-        ? "This request is signed, but signed webhooks are off for this inbox. Turn them on under Connect."
-        : inbox.signing_scheme ? "Sign the request, or send your API key as 'Authorization: Bearer <key>'" : "Send your API key as 'Authorization: Bearer <key>'";
+        ? inbox.one ? "This request is signed, but no source on this inbox checks that kind of signature. Add one under Connect." : "This request is signed, but signed webhooks are off for this inbox. Turn them on under Connect."
+        : signs ? "Sign the request, or send your API key as 'Authorization: Bearer <key>'" : "Send your API key as 'Authorization: Bearer <key>'";
       return reply(c, { status: 401, code: "missing_api_key", message });
     }
-    const key = found.key;
-    const hash = await sha256Hex(key);
-    const row = await env.DB.prepare("SELECT id, mapping_id, revoked_at, scope, last_used_at FROM api_keys WHERE key_hash = ?")
-      .bind(hash)
-      .first<{ id: string; mapping_id: string; revoked_at: number | null; scope: string; last_used_at: number | null }>();
+    const row = await env.DB.prepare("SELECT id, mapping_id, source_id, revoked_at, scope, last_used_at FROM api_keys WHERE key_hash = ?")
+      .bind(await sha256Hex(key.key))
+      .first<{ id: string; mapping_id: string; source_id: string | null; revoked_at: number | null; scope: string; last_used_at: number | null }>();
     if (!row || row.mapping_id !== inbox.id || row.revoked_at) {
       return reply(c, { status: 401, code: "invalid_api_key", message: "Invalid or revoked API key" });
     }
     // A read key can list messages but never add them, and each kind of key works in one place only: header keys never go in a URL.
-    const wanted = found.via === "header" ? "send" : "hook";
+    const wanted = key.via === "header" ? "send" : "hook";
     if (row.scope !== wanted) {
-      return reply(c, { status: 403, code: "wrong_key_scope", message: row.scope === "read" ? "This is a read key. Use a send key to post messages." : found.via === "header" ? "This key is meant for a URL. Send a send key in the Authorization header." : "Only a URL key can be used in the address. Make one in the inbox's Connect tab, under Only a URL." });
+      return reply(c, { status: 403, code: "wrong_key_scope", message: row.scope === "read" ? "This is a read key. Use a send key to post messages." : key.via === "header" ? "This key is meant for a URL. Send a send key in the Authorization header." : "Only a URL key can be used in the address. Make one in the inbox's Connect tab, under Only a URL." });
     }
+    sent = inbox.one ? sources.find((s) => s.id === row.source_id) : sources.find((s) => s.type === (key.via === "url" ? "url" : "key"));
+    if (!sent) return reply(c, { status: 401, code: "invalid_api_key", message: "Invalid or revoked API key" });
     const seen = keySeen(env, row);
     if (seen) c.executionCtx.waitUntil(seen.run());
-    authVia = found.via === "url" ? "url_key" : "api_key";
+    authVia = key.via === "url" ? "url_key" : "api_key";
     identity = `key:${row.id}`;
     origin = c.req.header("Origin") ?? null;
-  } else {
-    origin = requestOrigin(c.req.raw);
-    if (!origin || !originAllowed(origin, inbox.allowed_origins)) {
-      return reply(c, { status: 403, code: "origin_not_allowed", message: "This website isn't allowed to send messages through this form." });
-    }
-    cors = corsHeaders(new URL(origin).origin);
-    authVia = "origin";
-    identity = `ip:${await hashVisitor(env, limitKey(ip || "unknown"))}`; // a /64 for IPv6 (ratelimit.ts)
   }
-  const withCors = (r: Reply): Response => reply(c, { ...r, headers: { ...cors, ...(r.headers ?? {}) } });
+  if (!sent) return reply(c, { status: 401, code: "missing_api_key", message: "Nothing says who this is from." });
+  const source = sent;
+  const website = source.type === "website";
+  /** Limits are counted per source, so a flood through a form can't shut out a webhook. */
+  const bucket = source.id || inbox.id;
+  /** The inbox as this source's messages see it (its name, and whether there is a spam trap). */
+  const as = asSource(inbox, source, authVia);
 
   // (`mapping_paused` is the public error code from before inboxes were inboxes; sites may already check for it.)
-  if (inbox.status === "paused") return withCors({ status: 403, code: "mapping_paused", message: "This form is paused." });
+  if (inbox.status === "paused" || !source.enabled) return withCors({ status: 403, code: "mapping_paused", message: "This form is paused." });
 
   // An account whose allowance is used up (as its plan read above shows) is turned away before anything is counted.
   const usage = account?.usage;
@@ -235,14 +298,13 @@ const receive = async (c: Ctx) => {
     return withCors(quotaExceeded);
   }
 
-  // 3) Per-inbox rate limits: at the edge first (only requests that got this far count), then the inbox's own setting.
-  if (!(await withinEdgeLimit(env, `inbox:${inbox.id}`))) return withCors(tooMany);
-  const rl = await hit(env, `rl:${inbox.id}:${identity}`, inbox.rate_limit_window, inbox.rate_limit_max);
-  if (rl.count > inbox.rate_limit_max) {
+  // 4) Rate limits: at the edge first (only requests that got this far count), then the source's own setting.
+  if (!(await withinEdgeLimit(env, `inbox:${bucket}`))) return withCors(tooMany);
+  const rl = await hit(env, `rl:${bucket}:${identity}`, source.rate_limit_window, source.rate_limit_max);
+  if (rl.count > source.rate_limit_max) {
     return withCors({ status: 429, code: "rate_limited", message: "Too many submissions, try again later", headers: { "Retry-After": String(rl.resetIn) } });
   }
 
-  const visitorHash = ip ? await hashVisitor(env, ip) : null;
   const meta: SubmissionMeta = {
     visitorHash,
     country,
@@ -251,20 +313,21 @@ const receive = async (c: Ctx) => {
     authVia,
     toR2: limits.r2,
     startedAt,
+    sourceId: source.id || undefined,
   };
 
-  // 4) Read the body. It is stored exactly as it arrived; parsing it here is only to look at it. Nothing is ever changed.
+  // 5) Read the body. It is stored exactly as it arrived; parsing it here is only to look at it. Nothing is ever changed.
   let fields: Fields;
   let received: Received;
   let entries: [string, unknown][];
   try {
-    received = { bytes: signedBody ?? (await readCapped(c.req.raw, keyLimit)), headers: keptHeaders(c.req.raw.headers) };
+    received = { bytes: await body(), headers: keptHeaders(headers) };
     // The relay-loop counter only means something from a backend. A website visitor must not be able to set it.
-    if (inbox.mode === "browser") { delete received.headers["x-postsink-hops"]; }
-    const { bytes, contentType } = unwrapGithub(received, authVia);
+    if (website) delete received.headers["x-postsink-hops"];
+    const inner = unwrapGithub(received, authVia);
     // A verified payload is bounded by its total size only: one of GitHub's objects can be far longer than a form field.
-    ({ entries } = await parseEntries(bytes, contentType));
-    fields = toFields(entries, signedBody ? limits.signedBytes : Math.max(HARD_VALUE_CAP, limits.r2 ? keyLimit : 0), MAX_FIELDS);
+    ({ entries } = await parseEntries(inner.bytes, inner.contentType));
+    fields = toFields(entries, claim === "signature" ? limits.signedBytes : Math.max(HARD_VALUE_CAP, limits.r2 ? mostBytes : 0), MAX_FIELDS);
   } catch (e) {
     if (e instanceof PayloadError) return withCors({ status: e.status, code: e.code, message: e.message });
     throw e;
@@ -281,44 +344,39 @@ const receive = async (c: Ctx) => {
   const turnstileToken = take("cf-turnstile-response");
   const redirectRaw = take("_redirect");
   // The spam trap is a rule's business; it is only left out of "was anything sent at all".
-  if (inbox.honeypot_field) take(inbox.honeypot_field);
+  if (as.honeypot_field) take(as.honeypot_field);
 
   let redirect: string | null = null;
-  if (redirectRaw && inbox.mode === "browser") {
+  if (redirectRaw && website) {
     try {
       const u = new URL(redirectRaw);
-      if (originAllowed(u.origin, inbox.allowed_origins)) redirect = u.toString();
+      if (originAllowed(u.origin, source.allowed_origins)) redirect = u.toString();
     } catch {
       /* ignore bad redirect */
     }
   }
-  // The original address has always answered 200 and sites may check for exactly that.
-  const created = new URL(c.req.url).pathname.startsWith("/v1/in/") ? 201 : 200;
   const success = (data: Record<string, unknown>) => withCors({ status: created, data, redirect });
 
-  // 5) Turnstile (browser inboxes with a secret configured).
-  if (inbox.mode === "browser" && inbox._turnstile_secret) {
+  // 6) Turnstile (websites with a secret configured), the rest of verifying the sender.
+  if (website && source._turnstile) {
     // Stored sealed. One that can't be opened turns everyone away rather than letting the form go unchecked.
-    const secret = await openTurnstile(env, inbox.id, inbox._turnstile_secret);
+    const secret = await openTurnstile(env, source._turnstileContext, source._turnstile);
     if (!secret) return withCors({ status: 403, code: "captcha_failed", message: "Human verification isn't working on this form. Its owner needs to set the Turnstile secret again." });
     if (!(await verifyTurnstile(secret, turnstileToken, ip))) {
       return withCors({ status: 403, code: "captcha_failed", message: "Human verification failed" });
     }
   }
 
-  // 6) The inbox's rules, which see the request as it arrived: every header, and every field before any is taken out.
-  const rules = await listRules(env, inbox.id, true);
-  const envelope = envelopeFrom({
-    entries, bytes: received.bytes, headers: Object.fromEntries(c.req.raw.headers), country: (c.req.raw.cf?.country as string | undefined) ?? country,
-    ip: ip || null, auth: authVia, trap: inbox.honeypot_field,
-  });
+  // 7) The rules for this source, which see the request as it arrived: every header, and every field before any is taken out.
+  const rules = (allRules ?? (await listRules(env, inbox.id, true))).filter((r) => appliesTo(r, source.id));
+  const envelope = envelopeOf(entries, received.bytes, { auth: authVia, source: source.id || null, trap: as.honeypot_field });
+  // Kept from here on, or turned away by a check: either way the source is one that works.
+  const seen = sourceSeen(env, source);
+  if (seen) c.executionCtx.waitUntil(seen.run());
 
-  // Stage 1, drop: nothing is saved, counted or relayed. By default the sender can't tell it from success.
+  // Stage 1, drop, now that it is known who sent it: nothing is saved, counted or relayed. By default the sender can't tell it from success.
   const drop = firstMatch(rules, "drop", envelope);
-  if (drop) {
-    await env.DB.batch([env.DB.prepare("UPDATE mappings SET dropped_count = dropped_count + 1 WHERE id = ?").bind(inbox.id), ...countHits(env, [drop])]);
-    return inbox.drop_response === "forbid" ? withCors({ status: 403, code: "rejected", message: "Submission rejected" }) : success({ id: crypto.randomUUID() });
-  }
+  if (drop) return dropped(drop, redirect);
 
   // Stage 2, checks: is what the inbox asks for there? If not the sender is told why, and a copy is kept in Spam.
   const failed = firstMatch(rules, "check", envelope);
@@ -326,31 +384,32 @@ const receive = async (c: Ctx) => {
     ? { code: checkCode(failed), message: failed.action.message }
     : fields.every(([, v]) => !v.trim()) ? { code: "empty_payload", message: "Submission is empty" } : null;
   if (refusal) {
-    if (await room("spam")) await recordMessage(env, { inbox, status: "filtered", received, meta, error: refusal }, failed ? [failed] : []);
+    if (await room("spam")) await recordMessage(env, { inbox: as, status: "filtered", received, meta, error: refusal }, failed ? [failed] : []);
     return withCors({ status: 422, ...refusal });
   }
 
-  // Stage 3, spam or archive: saved, never relayed.
-  const sort = firstMatch(rules, "categorize", envelope);
+  // Stage 3, sort: which categories it belongs in (all that match), and whether it is spam or archived, which is saved but never relayed.
+  const { sort, labels } = sorting(rules, envelope);
+  const categories = labelsOf(labels);
   if (sort?.action.type === "spam") {
     // The spam trap is counted apart from the rest (Insights shows both).
-    const why = sort.id === trapRuleId(inbox.id) && sort.conditions.every((x) => x.field === `body.${inbox.honeypot_field}`)
+    const why = sort.id === trapRuleId(inbox.id) && sort.conditions.every((x) => x.field === `body.${as.honeypot_field}` || x.field === "meta.auth")
       ? { status: "honeypot" as const, error: { code: "honeypot", message: "Honeypot field was filled" } }
       : { status: "filtered" as const, error: { code: "rule", message: `Matched the rule “${sort.name}”.` } };
-    if (await room("spam")) await recordMessage(env, { inbox, received, meta, ...why }, [sort]);
+    if (await room("spam")) await recordMessage(env, { inbox: as, received, meta, categories, ...why }, [sort, ...labels]);
     return success({ id: crypto.randomUUID() });
   }
 
-  // 7) Daily cap keeps floods that slip past the other checks from filling the inbox (and the forwarding addresses).
-  if (inbox.daily_limit > 0) {
-    const day = await hit(env, `day:${inbox.id}`, 86400, inbox.daily_limit);
-    if (day.count > inbox.daily_limit) {
+  // 8) Daily cap keeps floods that slip past the other checks from filling the inbox (and the forwarding addresses).
+  if (source.daily_limit > 0) {
+    const day = await hit(env, `day:${bucket}`, 86400, source.daily_limit);
+    if (day.count > source.daily_limit) {
       return withCors({ status: 429, code: "daily_limit", message: "Daily submission limit reached", headers: { "Retry-After": String(day.resetIn) } });
     }
   }
 
-  if (inbox.mode === "browser") {
-    const today = await hit(env, `vday:${inbox.id}:${identity}`, 86400, VISITOR_DAILY);
+  if (website) {
+    const today = await hit(env, `vday:${bucket}:${identity}`, 86400, VISITOR_DAILY);
     if (today.count > VISITOR_DAILY) {
       return withCors({ status: 429, code: "visitor_daily_limit", message: "You've sent this form a lot today. Try again tomorrow.", headers: { "Retry-After": String(today.resetIn) } });
     }
@@ -370,19 +429,19 @@ const receive = async (c: Ctx) => {
     return withCors(quotaExceeded);
   }
   // Past the allowance, the account's service keeps it for later: the sender is told it arrived, and nothing else happens yet.
-  if (roomFor === "hold") return success({ id: await recordMessage(env, { inbox, status: "received", held: true, received, meta }) });
+  if (roomFor === "hold") return success({ id: await recordMessage(env, { inbox: as, status: "received", held: true, received, meta, categories }, labels) });
 
   if (sort) {
-    const id = await recordMessage(env, { inbox, status: "received", archived: true, received, meta }, [sort]);
+    const id = await recordMessage(env, { inbox: as, status: "received", archived: true, received, meta, categories }, [sort, ...labels]);
     return success({ id });
   }
 
-  // 8) Store it, with its relays (stage 4 decides which). That is what the sender is told about: once it's in the inbox,
+  // 9) Store it, with its relays (stage 4 decides which, and can go by the categories it was just put in). That is what the sender is told about: once it's in the inbox,
   // the message is safe.
-  const relayRules = allMatches(rules, "relay", envelope);
-  const accepted = await acceptMessage(env, inbox, received, meta, new URL(c.req.url).origin, { relayRules });
+  const relayRules = allMatches(rules, "relay", envelopeOf(entries, received.bytes, { auth: authVia, source: source.id || null, trap: as.honeypot_field }, categories));
+  const accepted = await acceptMessage(env, as, received, meta, new URL(c.req.url).origin, { relayRules, labelRules: labels, categories });
 
-  // 9) Relaying happens after the response. A failure is recorded on the message (shown in the dashboard) and retried,
+  // 10) Relaying happens after the response. A failure is recorded on the message (shown in the dashboard) and retried,
   // never turned into an error for the sender who already got through.
   c.executionCtx.waitUntil(accepted.relay());
   return success({ id: accepted.id });

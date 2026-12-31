@@ -18,7 +18,7 @@ export const instance = new Hono<{ Bindings: Env }>();
 instance.get("/instance", async (c) => {
   const env = c.env;
   const mine = ownedBy(env);
-  const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM mappings WHERE ${mine.sql}`).bind(...mine.args).first<{ n: number }>();
+  const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM categories WHERE inbox_id IN (SELECT id FROM mappings WHERE ${mine.sql})`).bind(...mine.args).first<{ n: number }>();
   const mode = (await authState(env)).mode;
   const usage = env.TENANT === undefined ? undefined : (await env.EXTENSION?.limits(env, env.TENANT))?.usage;
   const exportRefused = env.TENANT === undefined ? null : await env.EXTENSION?.refusal?.(env, env.TENANT, "export");

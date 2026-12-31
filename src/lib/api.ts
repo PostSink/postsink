@@ -3,6 +3,7 @@ import type {
   Analytics, ApiKey, DeliveryLog, Destination, DestinationAddress, EmailChoice, ForwardProvider, Inbox, InboxWithStats, InstanceInfo, MessageRecord, SendingDomain, SenderStats, SessionInfo,
 } from "@shared/types";
 import type { Rule } from "@shared/rules";
+import type { Category, Source } from "@shared/sources";
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public field?: string, public data?: any) {
@@ -47,19 +48,22 @@ export function useInstanceSoon() {
  * focus, after any change made here, and when the message list notices a new message.
  */
 export const useInboxes = () => q<{ inboxes: InboxWithStats[] }>(["inboxes"], "/inboxes");
+/** The one inbox: its address and settings, what may post to it, its categories (with unread counts), its relays and its read keys. */
+export interface Box { inbox: Inbox | null; sources: Source[]; categories: Category[]; keys: ApiKey[]; destinations: Destination[] }
+export const useBox = () => q<Box>(["inbox"], "/inbox");
 /** The same with `stats.total` counted, which reads every message: only for the settings page. */
 export const useInboxTotals = () => q<{ inboxes: InboxWithStats[] }>(["inboxes", "totals"], "/inboxes?totals=1");
 /** A count from `stats`, which stops at 1000. */
 export const countLabel = (n: number) => (n >= 1000 ? "999+" : n.toLocaleString("en-US"));
 export const useInbox = (id: string) => q<{ inbox: Inbox; keys: ApiKey[]; destinations: Destination[] }>(["inbox", id], `/inboxes/${id}`);
 
-export const useRules = (id: string) => q<{ rules: Rule[] }>(["rules", id], `/inboxes/${id}/rules`);
+export const useRules = (id: string, enabled = true) => q<{ rules: Rule[] }>(["rules", id], `/inboxes/${id}/rules`, { enabled });
 
-export const useAnalytics = (range: string, inbox?: string) =>
-  q<{ analytics: Analytics }>(["analytics", range, inbox ?? "all"], `/analytics?range=${range}${inbox ? `&inbox=${inbox}` : ""}`, { placeholderData: keepPreviousData }); // the chart moves from one range to the next
+export const useAnalytics = (range: string, category?: string) =>
+  q<{ analytics: Analytics }>(["analytics", range, category ?? "all"], `/analytics?range=${range}${category ? `&category=${category}` : ""}`, { placeholderData: keepPreviousData }); // the chart moves from one range to the next
 
 export type Folder = "inbox" | "starred" | "spam" | "archived" | "all" | "failed" | "trash";
-export interface MessageFilters { inbox?: string; folder?: Folder; unread?: boolean; search?: string }
+export interface MessageFilters { category?: string; source?: string; folder?: Folder; unread?: boolean; search?: string }
 export interface MessagePage { messages: MessageRecord[]; next_before: number | null }
 /** The message list, newest first, loading older pages on demand. Re-checks every 20 s so new mail shows up. */
 export function useMessages(f: MessageFilters) {
@@ -68,7 +72,8 @@ export function useMessages(f: MessageFilters) {
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ limit: "30" });
-      if (f.inbox) p.set("inbox", f.inbox);
+      if (f.category) p.set("category", f.category);
+      if (f.source) p.set("source", f.source);
       if (f.folder) p.set("folder", f.folder);
       if (f.unread) p.set("unread", "1");
       if (f.search) p.set("search", f.search);
@@ -85,7 +90,7 @@ export const useMessage = (id: string | null) =>
   useQuery<{ message: MessageRecord; delivery_log: DeliveryLog[] }>({ queryKey: ["message", id], queryFn: () => api(`/messages/${id}`), enabled: !!id, retry: false });
 
 /** Everything that depends on what's in the mailbox. */
-export const MAIL_KEYS: unknown[][] = [["messages"], ["message"], ["inboxes"], ["analytics"]];
+export const MAIL_KEYS: unknown[][] = [["messages"], ["message"], ["inboxes"], ["inbox"], ["analytics"]];
 
 /** The one list of addresses email can go to, each tested per provider. */
 export const useDestinations = () =>

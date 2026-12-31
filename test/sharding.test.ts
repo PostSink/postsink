@@ -224,7 +224,7 @@ describe("two shards", () => {
     await placeAccount(w.env, "alice-id");
     w.raw.prepare("UPDATE settings SET value = 'main' WHERE key = 'shard_open'").run();
     const two = await twoAccounts({ app: w.app, raw: w.raws.SHARD_B, net: w.net, send: w.send }, w.user("alice-id"), w.user("bob-id"));
-    expect(theirMessages(w.raws.SHARD_B, "alice-id")).toBe(1);
+    expect(theirMessages(w.raws.SHARD_B, "alice-id")).toBe(2);
     await expectNoReach(two);
   });
 

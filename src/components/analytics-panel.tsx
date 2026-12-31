@@ -10,7 +10,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Sparkline } from "@/components/sparkline";
 import { useTween } from "@/hooks/use-tween";
 import { BusiestTimes, Formats, RankCard, RelayHealth, authRows, blockRows } from "@/components/insights-cards";
-import { countLabel, timeAgo, useAnalytics, useInboxes } from "@/lib/api";
+import { countLabel, useAnalytics, useInboxes } from "@/lib/api";
+import { CategoryDot } from "@/components/category";
+import { SourceIcon } from "@/components/source-icon";
+import { categoryStyle } from "@/lib/categories";
 import { pathFor } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 import type { Analytics } from "@shared/types";
@@ -50,14 +53,14 @@ function Stat({ label, value, format, hint, spark, color, order, delta }: {
 }) {
   const shown = useTween(value);
   return (
-    <Card className="rise lift min-w-0 [--card-spacing:--spacing(4.5)]" style={{ animationDelay: `${order * 60}ms` }}>
+    <Card className="rise lift min-w-0 [--card-spacing:--spacing(3.5)]" style={{ animationDelay: `${order * 60}ms` }}>
       <CardContent>
-        <div className="text-[13px] text-muted-foreground">{label}</div>
+        <div className="text-xs text-muted-foreground">{label}</div>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5">
-          <div className="text-[28px] leading-none font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums">{format ? format(shown) : Math.round(shown).toLocaleString()}</div>
-          {spark && <span className="hidden sm:block"><Sparkline values={spark} color={color} width={60} /></span>}
+          <div className="text-xl leading-none font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums">{format ? format(shown) : Math.round(shown).toLocaleString()}</div>
+          {spark && <span className="hidden sm:block"><Sparkline values={spark} color={color} width={44} /></span>}
         </div>
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           {delta && (
             <span className={cn("inline-flex h-5 items-center gap-0.5 rounded-full px-1.5 text-xs font-medium", delta.tone === "ok" ? "bg-ok/10 text-ok" : delta.tone === "bad" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>
               {delta.up ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}{delta.text}
@@ -83,7 +86,7 @@ function OverTime({ a }: { a: Analytics }) {
           <CardTitle className="font-semibold">Submissions over time</CardTitle>
           <CardDescription className="mt-0.5 text-xs">UTC · {a.granularity === "hour" ? "per hour" : "per day"}</CardDescription>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
           {KEYS.map((k) => (
             <span key={k} className="flex items-center gap-1.5">
               <Swatch color={config[k].color} />
@@ -126,65 +129,44 @@ function OverTime({ a }: { a: Analytics }) {
   );
 }
 
-const rate = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : "—");
-const hue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-
-/** Each inbox's numbers side by side. A row opens that inbox's own Insights. */
-function ByInbox({ rows }: { rows: Analytics["by_inbox"] }) {
-  const { data } = useInboxes();
-  const live = new Map((data?.inboxes ?? []).map((i) => [i.id, i.stats]));
-  const lines = rows.map((r) => {
-    const total = r.received + r.filtered + r.honeypot;
-    const stats = live.get(r.inbox_id);
-    return { r, total, accepted: rate(r.received, total), blocked: rate(r.filtered + r.honeypot, total), relays: rate(r.relay_sent, r.relay_total), unread: stats ? countLabel(stats.unread) : "—", last: stats?.last_at ? timeAgo(stats.last_at) : "never" };
-  });
-  const badge = (name: string) => <span className="grid size-7 shrink-0 place-items-center rounded-lg text-[13px] font-bold" style={{ background: `oklch(0.92 0.05 ${hue(name)})`, color: `oklch(0.38 0.1 ${hue(name)})` }}>{name.slice(0, 1).toUpperCase()}</span>;
+/** Where posts were filed and what let them in, side by side. A category opens its own Insights. */
+function ByCategory({ rows }: { rows: Analytics["by_category"] }) {
+  const top = Math.max(1, ...rows.map((r) => r.count));
   return (
-    <Card className="rise [--card-spacing:--spacing(5)]" style={{ animationDelay: "480ms" }}>
-      <CardHeader>
-        <CardTitle className="font-semibold">By inbox</CardTitle>
-        <CardDescription className="mt-0.5 text-xs">Busiest first. Open an inbox to see only its numbers.</CardDescription>
-      </CardHeader>
+    <Card className="rise [--card-spacing:--spacing(4)]" style={{ animationDelay: "440ms" }}>
+      <CardHeader><CardTitle className="font-semibold">By category</CardTitle><CardDescription className="text-xs">A post can be in several. Pick one to see only its numbers.</CardDescription></CardHeader>
+      <CardContent className="px-2">
+        {!rows.length ? <p className="py-6 text-center text-muted-foreground">No posts in a category in this period.</p> : (
+          <ul>{rows.map((r) => (
+            <li key={r.id}>
+              <Link to={pathFor("insights", r.id)} className="flex min-h-8 items-center gap-2.5 rounded-md px-2 outline-none hover:bg-muted focus-visible:bg-muted max-md:min-h-11">
+                <CategoryDot color={r.color} /><span className="w-32 shrink-0 truncate font-medium">{r.name}</span>
+                <span aria-hidden className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"><span className="cat-dot block h-full rounded-full" style={{ ...categoryStyle(r.color), width: `${(r.count / top) * 100}%` }} /></span>
+                <span className="w-12 text-right tabular-nums">{r.count.toLocaleString()}</span>
+              </Link>
+            </li>
+          ))}</ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function BySource({ rows }: { rows: Analytics["by_source"] }) {
+  return (
+    <Card className="rise [--card-spacing:--spacing(4)]" style={{ animationDelay: "480ms" }}>
+      <CardHeader><CardTitle className="font-semibold">By source</CardTitle><CardDescription className="text-xs">What each one sent, and how much of it was blocked.</CardDescription></CardHeader>
       <CardContent className="px-0">
-        {lines.every((l) => l.total === 0) ? <p className="py-8 text-center text-sm text-muted-foreground">No submissions in this period.</p> : (
-          <>
-            <Table className="hidden tabular-nums md:table">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-5">Inbox</TableHead>
-                  {["Submissions", "Accepted", "Blocked", "Relays sent", "Unread"].map((h) => <TableHead key={h} className="text-right">{h}</TableHead>)}
-                  <TableHead className="pr-5 text-right">Last message</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {lines.map(({ r, total, accepted, blocked, relays, unread, last }) => (
-                  <TableRow key={r.inbox_id}>
-                    <TableCell className="pl-5"><Link to={pathFor("insights", r.inbox_id)} className="flex items-center gap-2.5 font-semibold outline-none hover:underline focus-visible:underline">{badge(r.name)}<span className="truncate">{r.name}</span></Link></TableCell>
-                    <TableCell className="text-right">{total.toLocaleString()}</TableCell>
-                    <TableCell className="text-right">{accepted}</TableCell>
-                    <TableCell className="text-right">{blocked}</TableCell>
-                    <TableCell className="text-right">{relays}</TableCell>
-                    <TableCell className="text-right">{unread}</TableCell>
-                    <TableCell className="pr-5 text-right text-muted-foreground">{last}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <ul className="md:hidden">
-              {lines.map(({ r, total, accepted, blocked, relays, unread, last }) => (
-                <li key={r.inbox_id} className="border-t first:border-t-0">
-                  <Link to={pathFor("insights", r.inbox_id)} className="flex gap-3 px-5 py-3 outline-none focus-visible:bg-muted">
-                    <span className="mt-0.5">{badge(r.name)}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex justify-between gap-2"><strong className="truncate">{r.name}</strong><strong className="tabular-nums">{total.toLocaleString()}</strong></span>
-                      <span className="block text-xs text-muted-foreground tabular-nums">{accepted} accepted · {blocked} blocked · {relays} relays sent</span>
-                      <span className="block text-xs text-muted-foreground">{unread} unread · last {last}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </>
+        {!rows.length ? <p className="py-6 text-center text-muted-foreground">No posts from a source in this period.</p> : (
+          <Table className="tabular-nums">
+            <TableHeader><TableRow><TableHead className="h-8 pl-4 text-xs">Source</TableHead><TableHead className="h-8 text-right text-xs">Accepted</TableHead><TableHead className="h-8 pr-4 text-right text-xs">Blocked</TableHead></TableRow></TableHeader>
+            <TableBody>{rows.map((r) => (
+              <TableRow key={r.id}>
+                <TableCell className="pl-4"><Link to={`/mail?source=${r.id}`} className="inline-flex items-center gap-2 font-medium outline-none hover:underline focus-visible:underline"><SourceIcon type={r.type} className="size-3.5 text-muted-foreground" />{r.name}</Link></TableCell>
+                <TableCell className="text-right">{r.received.toLocaleString()}</TableCell><TableCell className="pr-4 text-right">{r.blocked.toLocaleString()}</TableCell>
+              </TableRow>
+            ))}</TableBody>
+          </Table>
         )}
       </CardContent>
     </Card>
@@ -192,23 +174,23 @@ function ByInbox({ rows }: { rows: Analytics["by_inbox"] }) {
 }
 
 /** What needs a look right now, whatever the period: the same counts as the sidebar, one tap from the list. */
-function RightNow({ inboxId, trash }: { inboxId?: string; trash: number }) {
+function RightNow({ trash }: { trash: number }) {
   const { data } = useInboxes();
-  const mine = (data?.inboxes ?? []).filter((i) => !inboxId || i.id === inboxId);
+  const mine = data?.inboxes ?? [];
   if (!data) return null;
   const sum = (pick: (s: (typeof mine)[number]["stats"]) => number) => mine.reduce((total, i) => total + pick(i.stats), 0);
   const items = [
-    { n: sum((s) => s.unread), label: "unread", to: pathFor("messages", inboxId), bad: false },
-    { n: sum((s) => s.relay_failed), label: "relay failed", to: pathFor("failed", inboxId), bad: true },
-    { n: sum((s) => s.spam), label: "in Spam", to: pathFor("spam", inboxId), bad: false },
-    { n: trash, label: "in Trash", to: pathFor("trash", inboxId), bad: false },
+    { n: sum((s) => s.unread), label: "unread", to: pathFor("messages"), bad: false },
+    { n: sum((s) => s.relay_failed), label: "relay failed", to: pathFor("failed"), bad: true },
+    { n: sum((s) => s.spam), label: "in Spam", to: pathFor("spam"), bad: false },
+    { n: trash, label: "in Trash", to: pathFor("trash"), bad: false },
   ];
   return (
     <section aria-label="Needs attention now" className="rise flex flex-wrap items-center gap-2">
-      <span className="mr-1 text-[13px] text-muted-foreground">Right now</span>
+      <span className="mr-1 text-xs text-muted-foreground">Right now</span>
       {items.map((i) => (
-        <Link key={i.label} to={i.to} className={cn("flex min-h-11 items-center gap-2.5 rounded-xl border bg-card px-3.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50", i.bad && i.n > 0 && "border-destructive/40 bg-destructive/5 hover:bg-destructive/10")}>
-          <strong className="text-base font-semibold tabular-nums">{countLabel(i.n)}</strong>
+        <Link key={i.label} to={i.to} className={cn("flex h-8 items-center gap-2 rounded-lg border bg-card px-2.5 max-md:h-11 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50", i.bad && i.n > 0 && "border-destructive/40 bg-destructive/5 hover:bg-destructive/10")}>
+          <strong className="font-semibold tabular-nums">{countLabel(i.n)}</strong>
           <span className="text-sm">{i.label}</span>
           <ChevronRight className="size-3.5 text-muted-foreground" />
         </Link>
@@ -217,12 +199,12 @@ function RightNow({ inboxId, trash }: { inboxId?: string; trash: number }) {
   );
 }
 
-export function AnalyticsPanel({ range, inboxId }: { range: Range; inboxId?: string }) {
-  const { data } = useAnalytics(range, inboxId);
+export function AnalyticsPanel({ range, categoryId }: { range: Range; categoryId?: string }) {
+  const { data } = useAnalytics(range, categoryId);
   const a = data?.analytics;
 
   if (!a) {
-    return <div className="space-y-5"><div className="grid grid-cols-2 gap-3 lg:grid-cols-6 lg:gap-4">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-32 rounded-[14px]" />)}</div><Skeleton className="h-80 rounded-[14px]" /></div>;
+    return <div className="space-y-3"><div className="grid grid-cols-2 gap-3 lg:grid-cols-6 lg:gap-4">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-32 rounded-[14px]" />)}</div><Skeleton className="h-80 rounded-[14px]" /></div>;
   }
 
   const t = a.totals;
@@ -239,38 +221,41 @@ export function AnalyticsPanel({ range, inboxId }: { range: Range; inboxId?: str
   const ms = (n: number) => `${Math.round(n).toLocaleString()} ms`;
   const days = RANGES.find((r) => r[0] === range)?.[1];
   return (
-    <div className="space-y-5">
-      <RightNow inboxId={inboxId} trash={a.trash} />
+    <div className="space-y-3">
+      {!categoryId && <RightNow trash={a.trash} />}
 
-      <section aria-label="Totals" className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] lg:gap-4">
+      <section aria-label="Totals" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat order={0} label="Submissions" value={t.total} hint="vs the period before" delta={change(t.total, p.total, null)} spark={each((q) => q.received + q.filtered + q.honeypot)} color="var(--foreground)" />
         <Stat order={1} label="Accepted" value={accepted} format={pct1} hint={`${t.received.toLocaleString()} stored`} delta={acceptedBefore === null || !t.total ? null : change(accepted, acceptedBefore, "up", true)} spark={each((q) => { const all = q.received + q.filtered + q.honeypot; return all ? (q.received / all) * 100 : 0; })} color="var(--chart-1)" />
         <Stat order={2} label="Blocked as spam" value={blocked} hint={`${t.honeypot.toLocaleString()} trap · ${t.filtered.toLocaleString()} filtered`} delta={change(blocked, p.blocked, "down")} spark={each((q) => q.filtered + q.honeypot)} color="var(--chart-2)" />
-        <Stat order={3} label="Unique visitors" value={a.visitors.unique} hint={a.visitors.unique ? `${perVisitor.toFixed(1)} messages each` : `none in the last ${days}`} delta={change(a.visitors.unique, p.visitors, null)} color="var(--foreground)" />
+        <Stat order={3} label="Unique visitors" value={a.visitors.unique} hint={a.visitors.unique ? `${perVisitor.toFixed(1)} posts each` : `none in the last ${days}`} delta={change(a.visitors.unique, p.visitors, null)} color="var(--foreground)" />
         <Stat order={4} label="Relays sent" value={sentRate} format={(n) => (sends ? pct1(n) : "—")} hint={sends ? `${sends.toLocaleString()} sends · ${a.relays.failed.toLocaleString()} failed` : "no relays in use"} delta={sentBefore === null || !sends ? null : change(sentRate, sentBefore, "up", true)} color="var(--chart-3)" />
         <Stat order={5} label="Response time (p95)" value={a.latency.p95_ms ?? 0} format={(n) => (a.latency.p95_ms === null ? "—" : ms(n))} hint={a.latency.p50_ms === null ? "no data yet" : `median ${ms(a.latency.p50_ms)}`} delta={a.latency.p95_ms === null || p.p95_ms === null ? null : change(a.latency.p95_ms, p.p95_ms, "down")} color="var(--foreground)" />
       </section>
 
       <OverTime a={a} />
 
-      <div className="grid gap-4 lg:grid-cols-[repeat(auto-fit,minmax(340px,1fr))]">
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        {!categoryId && <ByCategory rows={a.by_category} />}
+        <BySource rows={a.by_source} />
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(340px,1fr))]">
         <BusiestTimes a={a} />
         <RelayHealth a={a} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
+      <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
         <Formats a={a} />
-        <RankCard title="How they were sent" hint="Who vouched for each message" rows={authRows(a)} delay={400} />
+        <RankCard title="How they were sent" hint="Who vouched for each post" rows={authRows(a)} delay={400} />
         <RankCard title="Browsers and clients" hint="From the request's user agent" rows={a.agents} delay={440} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
+      <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
         <RankCard title="Websites" hint="Where forms were submitted" rows={a.top_origins.map((o) => ({ name: o.origin.replace(/^https?:\/\//, ""), count: o.count }))} mono delay={440} />
         <RankCard title="Countries" hint="From the visitor's connection" rows={a.top_countries.map((o) => ({ name: o.country, count: o.count }))} delay={480} />
-        <RankCard title="Why messages were blocked" hint="Block reasons and errors, each message once" rows={blockRows(a)} delay={520} />
+        <RankCard title="Why posts were blocked" hint="Block reasons and errors, each post once" rows={blockRows(a)} delay={520} />
       </div>
-
-      {!inboxId && <ByInbox rows={a.by_inbox} />}
     </div>
   );
 }

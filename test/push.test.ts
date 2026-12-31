@@ -100,7 +100,7 @@ describe("browser notifications", () => {
     expect(p.endpoint).toBe(LAPTOP);
     expect(p.headers.get("content-encoding")).toBe("aes128gcm");
     expect(p.headers.get("urgency")).toBe("high");
-    expect(await decrypt(b, p.body)).toEqual({ title: "Priya Nair", body: "[Hooks] New message from Priya Nair", tag: `message:${sent.id}`, url: `/mail/inbox/${w.inbox.id}?m=${sent.id}` });
+    expect(await decrypt(b, p.body)).toEqual({ title: "Priya Nair", body: "[Hooks] New message from Priya Nair", tag: `message:${sent.id}`, url: `/mail?m=${sent.id}` });
 
     // VAPID: a JWT for that push service, signed by the key the browser subscribed with.
     const [, t, k] = /^vapid t=([^,]+), k=(.+)$/.exec(p.authorization)!;
@@ -162,7 +162,7 @@ describe("browser notifications", () => {
     expect(w.pushed).toHaveLength(1);
     const n = await decrypt(b, w.pushed[0].body);
     expect(n.title).toBe("Relay failed");
-    expect(n.url).toMatch(new RegExp(`^/mail/inbox/${w.inbox.id}/failed\\?m=`));
+    expect(n.url).toMatch(/^\/mail\/failed\?m=/);
   });
 
   it("forget a browser its push service says is gone, and keep to the newest few", async () => {

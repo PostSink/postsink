@@ -10,6 +10,7 @@ import { About, ConnectorHead, Panel, PanelTable, Row, settingsButton, settingsF
 import { api, fmtTime, useApiMutation, useDestinations, useDomains, useSenderStats, type StatsTarget } from "@/lib/api";
 import { Drawer } from "@/components/inbox/drawer";
 import type { DestinationAddress, DnsRecordCheck, ForwardProvider, SendingDomain, TestFailure, TestState } from "@shared/types";
+import { settingsPath } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 
 const SENDING_PAGE = "https://dash.cloudflare.com/?to=/:account/email-service/sending";
@@ -61,7 +62,7 @@ function ErrorDrawer({ name, failure, records, onClose, onRetry }: { name: strin
       <section role="alert" className="flex flex-col gap-1.5">
         <h3 className="font-semibold text-destructive">Error</h3>
         <p className="break-words">{failure.message}</p>
-        {failure.at > 0 && <p className="text-[13px] text-muted-foreground">Tried {fmtTime(failure.at)}</p>}
+        {failure.at > 0 && <p className="text-xs text-muted-foreground">Tried {fmtTime(failure.at)}</p>}
       </section>
       <section className="flex flex-col gap-1.5">
         <h3 className="font-semibold">How to fix it</h3>
@@ -71,7 +72,7 @@ function ErrorDrawer({ name, failure, records, onClose, onRetry }: { name: strin
         <section className="flex flex-col gap-2">
           <h3 className="font-semibold">Records to add</h3>
           {records.map((r) => (
-            <div key={r.record} className="rounded-xl border px-4 py-3 font-mono text-xs break-all"><b>{r.record}</b> · TXT · {r.name}<br />{r.status === "wrong" ? <>found <i>{r.found}</i>, needs </> : null}{r.expected}</div>
+            <div key={r.record} className="rounded-lg border px-4 py-3 font-mono text-xs break-all"><b>{r.record}</b> · TXT · {r.name}<br />{r.status === "wrong" ? <>found <i>{r.found}</i>, needs </> : null}{r.expected}</div>
           ))}
         </section>
       )}
@@ -125,7 +126,7 @@ function SendTest({ domains, addresses, from, to, onClose }: {
         <label className="flex flex-col gap-1.5 text-sm font-medium">To
           <Input type="email" required list="test-recipients" autoComplete="off" placeholder="you@example.com" className={settingsField} value={email} disabled={!!to} onChange={(e) => setEmail(e.target.value)} />
           <datalist id="test-recipients">{addresses.map((a) => <option key={a} value={a} />)}</datalist>
-          <span className="text-[13px] font-normal text-muted-foreground">An address you can read. Cloudflare on Workers Free needs it approved there.</span>
+          <span className="text-xs font-normal text-muted-foreground">An address you can read. Cloudflare on Workers Free needs it approved there.</span>
         </label>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
@@ -139,9 +140,9 @@ function SendTest({ domains, addresses, from, to, onClose }: {
 /** A figure and what it counts. */
 function Figure({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border px-4 py-3">
-      <div className="text-2xl font-semibold tabular-nums">{children}</div>
-      <div className="text-[13px] text-muted-foreground">{label}</div>
+    <div className="rounded-lg border px-4 py-3">
+      <div className="text-lg font-semibold tabular-nums">{children}</div>
+      <div className="text-xs text-muted-foreground">{label}</div>
     </div>
   );
 }
@@ -158,7 +159,7 @@ function StatsDrawer({ target, name, test, onClose }: { target: StatsTarget; nam
     <Drawer open onClose={onClose} title={name} footer={<Button variant="outline" className={settingsButton} onClick={onClose}>Close</Button>}>
       <section className="flex flex-col gap-1.5">
         <h3 className="font-semibold">Status</h3>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">{test.status !== "tested" && test.failure ? <span className="font-semibold text-destructive">Error</span> : <TestBadge test={test} />}{test.at && <span className="text-[13px] text-muted-foreground">{test.status === "tested" ? "Last delivered" : "Last tried"} {fmtTime(test.at)}</span>}</div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">{test.status !== "tested" && test.failure ? <span className="font-semibold text-destructive">Error</span> : <TestBadge test={test} />}{test.at && <span className="text-xs text-muted-foreground">{test.status === "tested" ? "Last delivered" : "Last tried"} {fmtTime(test.at)}</span>}</div>
       </section>
       {isLoading && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Counting…</p>}
       {error && <p className="flex items-center gap-2 text-destructive"><AlertTriangle className="size-4" /> Couldn't load stats. {(error as Error).message}</p>}
@@ -173,7 +174,7 @@ function StatsDrawer({ target, name, test, onClose }: { target: StatsTarget; nam
               <Figure label="Last delivered">{s.last_sent_at ? <span className="text-base">{fmtTime(s.last_sent_at)}</span> : "Never"}</Figure>
             </div>
             {s.last_failure && (
-              <div role="alert" className="flex flex-col gap-1 rounded-xl border border-destructive/40 px-4 py-3 text-[13px]">
+              <div role="alert" className="flex flex-col gap-1 rounded-lg border border-destructive/40 px-4 py-3 text-xs">
                 <span className="font-semibold text-destructive">Last failure · {fmtTime(s.last_failure.at)}</span>
                 <span className="break-words">{s.last_failure.message || s.last_failure.code || "The provider didn't say why."}</span>
                 {s.last_failure.code && s.last_failure.message && <span className="font-mono text-xs text-muted-foreground">{s.last_failure.code}</span>}
@@ -181,24 +182,24 @@ function StatsDrawer({ target, name, test, onClose }: { target: StatsTarget; nam
             )}
           </section>
           <section className="flex flex-col gap-2.5">
-            <h3 className="font-semibold">Inboxes using it{s.inboxes.length > 0 && <span className="ml-2 font-normal text-muted-foreground">{s.inboxes.length}</span>}</h3>
+            <h3 className="font-semibold">Using it{s.inboxes.length > 0 && <span className="ml-2 font-normal text-muted-foreground">{s.inboxes.length}</span>}</h3>
             {s.inboxes.length === 0
-              ? <p className="text-muted-foreground">{kind === "domain" ? "No inbox sends from this domain." : "No inbox forwards to this address."}</p>
+              ? <p className="text-muted-foreground">{kind === "domain" ? "Nothing is sent from this domain." : "Nothing is relayed to this address."}</p>
               : (
-                <ul className="divide-y rounded-xl border">
+                <ul className="divide-y rounded-lg border">
                   {s.inboxes.map((i) => (
                     <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
                       <div className="min-w-0">
-                        <Link className="font-medium break-words underline-offset-2 hover:underline" to={`/inboxes/${i.id}?tab=relays`} onClick={onClose}>{i.name}</Link>
-                        <div className="text-[13px] text-muted-foreground">{i.forwarding ? "Sending email copies" : "Email copies are off"}{i.last_at ? ` · last ${fmtTime(i.last_at)}` : ""}</div>
+                        <Link className="font-medium break-words underline-offset-2 hover:underline" to={settingsPath("relays")} onClick={onClose}>{i.name}</Link>
+                        <div className="text-xs text-muted-foreground">{i.forwarding ? "Sending email copies" : "Email copies are off"}{i.last_at ? ` · last ${fmtTime(i.last_at)}` : ""}</div>
                       </div>
-                      <div className="text-[13px] tabular-nums text-muted-foreground">{i.sent.toLocaleString()} delivered{i.failed > 0 && <span className="text-destructive"> · {i.failed.toLocaleString()} failed</span>}</div>
+                      <div className="text-xs tabular-nums text-muted-foreground">{i.sent.toLocaleString()} delivered{i.failed > 0 && <span className="text-destructive"> · {i.failed.toLocaleString()} failed</span>}</div>
                     </li>
                   ))}
                 </ul>
               )}
           </section>
-          {kind === "domain" && <p className="text-[13px] text-muted-foreground">Counted through the inboxes that send from this domain as they are set up now.</p>}
+          {kind === "domain" && <p className="text-xs text-muted-foreground">Counted from the inbox as it is set up now.</p>}
         </>
       )}
     </Drawer>
@@ -207,8 +208,8 @@ function StatsDrawer({ target, name, test, onClose }: { target: StatsTarget; nam
 
 /** The sentence under a provider's name: which of its domains can be used. */
 const domainNote = (provider: ForwardProvider, readable: boolean) => provider === "resend" && readable
-  ? "Domains in your Resend account are listed. Send a test from each; only tested ones can be used by an inbox."
-  : "Add each domain you send from, then send a test. Only tested ones can be used by an inbox.";
+  ? "Domains in your Resend account are listed. Send a test from each; only tested ones can be used."
+  : "Add each domain you send from, then send a test. Only tested ones can be used.";
 
 /**
  * One provider's domains. A Cloudflare domain is written down and its DNS looked at; a Resend domain is listed when the key may
@@ -254,13 +255,13 @@ export function ProviderDomains({ provider }: { provider: ForwardProvider }) {
             {domains.length === 0 && <tr><td colSpan={4} className="text-muted-foreground">No domains yet. Add the domain you send from.</td></tr>}
             {domains.map((d) => (
               <tr key={d.name}>
-                <th scope="row" className="font-medium break-words">{d.name}{d.source === "listed" && !d.enabled && <span className="block text-[13px] font-normal text-muted-foreground">Not verified in Resend yet</span>}</th>
+                <th scope="row" className="font-medium break-words">{d.name}{d.source === "listed" && !d.enabled && <span className="block text-xs font-normal text-muted-foreground">Not verified in Resend yet</span>}</th>
                 <td data-label="Status"><StatusCell test={d.test} name={d.name} onError={() => setErrored(d)} /></td>
-                <td data-label="Stats"><Button variant="outline" className="h-11 rounded-[10px] px-3.5 font-semibold" onClick={() => setStats(d)}><BarChart3 /> Stats</Button></td>
+                <td data-label="Stats"><Button variant="outline" className={settingsButton} onClick={() => setStats(d)}><BarChart3 /> Stats</Button></td>
                 <td className="max-sm:col-span-full">
                   <div className="flex gap-2 max-sm:[&>:first-child]:flex-1">
-                    <Button variant="outline" className="h-11 rounded-[10px] px-3.5 font-semibold" onClick={() => setTesting(d)}><Send /> Send test</Button>
-                    {d.source === "added" && <Button variant="outline" className="size-11 rounded-[10px]" aria-label={`Remove ${d.name}`} onClick={() => setDel(d)}><X /></Button>}
+                    <Button variant="outline" className={settingsButton} onClick={() => setTesting(d)}><Send /> Send test</Button>
+                    {d.source === "added" && <Button variant="outline" size="icon" className="max-md:size-10" aria-label={`Remove ${d.name}`} onClick={() => setDel(d)}><X /></Button>}
                   </div>
                 </td>
               </tr>
@@ -281,7 +282,7 @@ export function ProviderDomains({ provider }: { provider: ForwardProvider }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {del?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>It leaves this list and has to be tested again if you add it back. Inboxes already sending from it keep their sender, and nothing changes in {NAME[provider]}.</AlertDialogDescription>
+            <AlertDialogDescription>It leaves this list and has to be tested again if you add it back. An inbox already sending from it keeps its sender, and nothing changes in {NAME[provider]}.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={async () => { if (del) { try { await remove.mutateAsync(del.name); toast.success("Domain removed"); } catch (e) { toast.error((e as Error).message); } setDel(null); } }}>Remove</AlertDialogAction></AlertDialogFooter>
@@ -299,7 +300,7 @@ export function CloudflareProvider() {
     <>
       <Panel>
         <ConnectorHead mark="Cf" name="Cloudflare Worker" connected={connected} status={connected ? "Ready to send" : "No domain tested yet"} />
-        <Row className="text-muted-foreground"><p>Sends through this Worker's own <code className="font-mono text-[13px]">send_email</code> binding, so there is nothing to connect. Add a domain onboarded for Email Sending in the Cloudflare account this Worker runs in.</p></Row>
+        <Row className="text-muted-foreground"><p>Sends through this Worker's own <code className="font-mono text-xs">send_email</code> binding, so there is nothing to connect. Add a domain onboarded for Email Sending in the Cloudflare account this Worker runs in.</p></Row>
       </Panel>
       <ProviderDomains provider="cloudflare" />
     </>
@@ -333,7 +334,7 @@ export function EmailDestinations() {
       <Panel>
         <Row>
           <About heading title="Emails" className="flex-[1_1_16rem]">
-            Send a test to each address. Only tested ones can be used by an inbox.
+            Send a test to each address. Only tested ones can be used.
           </About>
           <form className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-nowrap" onSubmit={async (e) => {
             e.preventDefault();
@@ -350,20 +351,20 @@ export function EmailDestinations() {
             {data.addresses.length === 0 && <tr><td colSpan={4} className="text-muted-foreground">No addresses yet.</td></tr>}
             {data.addresses.map((a) => (
               <tr key={a.id}>
-                <th scope="row" className="font-medium break-words">{a.email}{providerNote(a) && <span className="block text-[13px] font-normal text-muted-foreground">{providerNote(a)}</span>}</th>
+                <th scope="row" className="font-medium break-words">{a.email}{providerNote(a) && <span className="block text-xs font-normal text-muted-foreground">{providerNote(a)}</span>}</th>
                 <td data-label="Status"><StatusCell test={a.test} name={a.email} onError={() => setErrored(a)} /></td>
-                <td data-label="Stats"><Button variant="outline" className="h-11 rounded-[10px] px-3.5 font-semibold" onClick={() => setStats(a)}><BarChart3 /> Stats</Button></td>
+                <td data-label="Stats"><Button variant="outline" className={settingsButton} onClick={() => setStats(a)}><BarChart3 /> Stats</Button></td>
                 <td className="max-sm:col-span-full">
                   <div className="flex gap-2 max-sm:[&>:first-child]:flex-1">
-                    <Button variant="outline" className="h-11 rounded-[10px] px-3.5 font-semibold" disabled={!canTest} title={canTest ? undefined : "Add a domain under Email providers first"} onClick={() => setTesting(a)}><Send /> Send test</Button>
-                    <Button variant="outline" className="size-11 rounded-[10px]" aria-label={`Remove ${a.email}`} onClick={() => setDel(a)}><X /></Button>
+                    <Button variant="outline" className={settingsButton} disabled={!canTest} title={canTest ? undefined : "Add a domain under Email providers first"} onClick={() => setTesting(a)}><Send /> Send test</Button>
+                    <Button variant="outline" size="icon" className="max-md:size-10" aria-label={`Remove ${a.email}`} onClick={() => setDel(a)}><X /></Button>
                   </div>
                 </td>
               </tr>
             ))}
           </PanelTable>
         )}
-        {data && data.addresses.length > 0 && !canTest && <Row className="text-[13px] text-muted-foreground">Add a domain under <Link className="underline underline-offset-2" to="/settings?tab=providers">Email providers</Link> to send a test.</Row>}
+        {data && data.addresses.length > 0 && !canTest && <Row className="text-xs text-muted-foreground">Add a domain under <Link className="underline underline-offset-2" to="/settings?tab=providers">Email providers</Link> to send a test.</Row>}
       </Panel>
 
       {errored && (() => {
@@ -379,7 +380,7 @@ export function EmailDestinations() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {del?.email}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It leaves this list and has to be tested again if you add it back. Inboxes already forwarding to it keep doing so.
+              It leaves this list and has to be tested again if you add it back. Relays to it keep working.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel>

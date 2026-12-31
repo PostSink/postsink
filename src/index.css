@@ -6,6 +6,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+    /* The dashboard is read at 13px, as dense tools are. Everything in components/ui says text-sm, so it is set once here. */
+    --text-sm: 0.8125rem;
+    --text-sm--line-height: 1.25rem;
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif;
@@ -139,7 +145,7 @@
     @apply border-border outline-ring/50;
     }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-sm text-foreground;
     }
   html {
     @apply font-sans;
@@ -176,4 +182,12 @@
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* A category's colour, from `--h` (hue) and `--c` (how much of it), set by lib/categories.ts. */
+@utility cat-dot { background: oklch(0.68 calc(0.15 * var(--c)) var(--h)); }
+@utility cat-chip {
+  background: oklch(0.95 calc(0.035 * var(--c)) var(--h));
+  color: oklch(0.42 calc(0.1 * var(--c)) var(--h));
+  .dark & { background: oklch(0.28 calc(0.045 * var(--c)) var(--h)); color: oklch(0.86 calc(0.09 * var(--c)) var(--h)); }
 }
