@@ -2,7 +2,7 @@
 // order that matters: the open sign-in routes, then the sign-in check, then the checks that an inbox or message
 // addressed by id is the account's own, and only then every other route.
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { Env } from "../env";
 import { requireAdmin } from "../auth";
 import { getInboxById } from "../inboxes";
@@ -19,6 +19,7 @@ import { keys } from "./admin/keys";
 import { messages } from "./admin/messages";
 import { analytics } from "./admin/analytics";
 import { tour } from "./admin/tour";
+import { agents } from "./admin/agents";
 
 export const admin = new Hono<{ Bindings: Env }>();
 
@@ -34,8 +35,10 @@ admin.use("*", async (c, next) => {
 
 // An account that can only be looked at: everything that changes something is refused here, an extension's routes included.
 const ALWAYS = /\/(logout|sign-out-everywhere)$/;
+/** A key can be taken back whatever state the account is in. */
+const revokesKey = (c: Context) => c.req.method === "DELETE" && /\/agent-keys\/[\w-]+$/.test(new URL(c.req.url).pathname);
 admin.use("*", async (c, next) => {
-  if (c.env.TENANT !== undefined && !["GET", "HEAD", "OPTIONS"].includes(c.req.method) && !ALWAYS.test(new URL(c.req.url).pathname) && !c.env.EXTENSION?.staysOpen?.includes(new URL(c.req.url).pathname)) {
+  if (c.env.TENANT !== undefined && !["GET", "HEAD", "OPTIONS"].includes(c.req.method) && !ALWAYS.test(new URL(c.req.url).pathname) && !revokesKey(c) && !c.env.EXTENSION?.staysOpen?.includes(new URL(c.req.url).pathname)) {
     const why = await c.env.EXTENSION?.readOnly?.(c.env, c.env.TENANT);
     if (why) return err(c, 403, "read_only", why);
   }
@@ -53,4 +56,4 @@ admin.use("/messages/:id/*", async (c, next) => {
   await next();
 });
 
-for (const area of [password, instance, emailRoutes, resendRoutes, inboxes, sources, addresses, rulesRoutes, keys, messages, analytics, tour]) admin.route("/", area);
+for (const area of [password, instance, emailRoutes, resendRoutes, inboxes, sources, addresses, rulesRoutes, keys, messages, analytics, tour, agents]) admin.route("/", area);
