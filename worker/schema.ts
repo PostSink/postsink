@@ -19,6 +19,9 @@ import { newShortAddress } from "./address";
  * Naming note: an "inbox" is stored in the table that was created as `mappings` and is still called that in SQL
  * (`messages.mapping_id`, `api_keys.mapping_id`). Renaming it would mean dropping a table that other tables cascade
  * from, which is not worth the risk for a cosmetic change.
+ *
+ * An inbox's addresses (`mappings.slug` and `short`) are made once. No step may change or remake one: they are in people's
+ * forms and webhooks, which would stop working. test/inbox-address-kept.test.ts tries every step for it.
  */
 export const MIGRATIONS: { version: number; run: (db: D1Database, env?: Env) => Promise<void> }[] = [
   { version: 1, run: (db) => runStatements(db, splitStatements(init)) },
