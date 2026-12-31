@@ -49,6 +49,7 @@ export const MIGRATIONS: { version: number; run: (db: D1Database, env?: Env) => 
   { version: 23, run: addShardMap },
   { version: 24, run: addShortAddresses },
   { version: 25, run: addSourcesAndCategories },
+  { version: 26, run: addAgentKeys },
 ];
 
 const VERSION_KEY = "schema_version";
@@ -618,6 +619,22 @@ export async function addSourcesAndCategories(db: D1Database): Promise<void> {
       PRIMARY KEY (message_id, category_id)
     )`),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_message_categories_list ON message_categories(category_id, at DESC)"),
+  ]);
+}
+
+/** Version 26: keys for AI agents (agent-keys.ts). Only the main database's copy is ever read or written. */
+export async function addAgentKeys(db: D1Database): Promise<void> {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS agent_keys (
+      id           TEXT PRIMARY KEY,
+      account_id   TEXT NOT NULL DEFAULT '',
+      name         TEXT NOT NULL,
+      prefix       TEXT NOT NULL,
+      key_hash     TEXT NOT NULL UNIQUE,
+      created_at   INTEGER NOT NULL,
+      last_used_at INTEGER
+    )`),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_agent_keys_account ON agent_keys(account_id)"),
   ]);
 }
 

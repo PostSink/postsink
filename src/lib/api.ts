@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useMutation, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type {
-  Analytics, ApiKey, DeliveryLog, Destination, DestinationAddress, EmailChoice, ForwardProvider, Inbox, InboxWithStats, InstanceInfo, MessageRecord, SendingDomain, SenderStats, SessionInfo,
+  AgentKey, Analytics, ApiKey, DeliveryLog, Destination, DestinationAddress, EmailChoice, ForwardProvider, Inbox, InboxWithStats, InstanceInfo, MessageRecord, SendingDomain, SenderStats, SessionInfo,
 } from "@shared/types";
 import type { Rule } from "@shared/rules";
 import type { Category, Source } from "@shared/sources";
@@ -56,6 +56,8 @@ export const useInboxTotals = () => q<{ inboxes: InboxWithStats[] }>(["inboxes",
 /** A count from `stats`, which stops at 1000. */
 export const countLabel = (n: number) => (n >= 1000 ? "999+" : n.toLocaleString("en-US"));
 export const useInbox = (id: string) => q<{ inbox: Inbox; keys: ApiKey[]; destinations: Destination[] }>(["inbox", id], `/inboxes/${id}`);
+
+export const useAgentKeys = () => q<{ keys: AgentKey[] }>(["agent-keys"], "/agent-keys");
 
 export const useRules = (id: string, enabled = true) => q<{ rules: Rule[] }>(["rules", id], `/inboxes/${id}/rules`, { enabled });
 

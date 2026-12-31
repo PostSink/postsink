@@ -16,6 +16,7 @@ import { About, Panel, Row } from "@/components/settings-panel";
 import { CloudflareProvider, EmailDestinations } from "@/components/email-setup";
 import { ResendConnect } from "@/components/resend-connect";
 import { StorageCard } from "@/components/storage-card";
+import { AgentKeys } from "@/components/agent-keys";
 import { ExportPanel } from "@/components/export-card";
 import { api, countLabel, useInboxTotals, useInstanceSoon, useSession } from "@/lib/api";
 import { useUiExtension } from "@/lib/extension";
@@ -170,7 +171,7 @@ function Usage({ usage, inboxes: count, maxBytes }: { usage: PlanUsage; inboxes:
 
 // ---- the page --------------------------------------------------------------------------------
 
-type Section = "account" | "plan" | "usage" | "storage" | "export" | "providers" | "destinations";
+type Section = "account" | "plan" | "usage" | "storage" | "export" | "providers" | "destinations" | "agents";
 
 interface Item { id: Section; label: string; note?: string; connected?: boolean }
 
@@ -203,6 +204,7 @@ export default function SettingsPage() {
     // With accounts email goes through the service's own relay: there is nothing to set up, only addresses to verify.
     ...(managed ? [] : [{ id: "providers", label: "Email providers", connected: i.cloudflare.configured || i.resend.configured } as Item]),
     { id: "destinations", label: "Email destinations", note: managed && i.refused?.email && !i.read_only ? extension?.paidNote : undefined },
+    { id: "agents", label: "AI agents" },
   ];
   // Coming back from paying lands on the plan. A section that doesn't exist here (or an old link) shows the first one.
   const asked = params.get("tab") ?? (params.has("billing") ? "plan" : "account");
@@ -216,6 +218,7 @@ export default function SettingsPage() {
     export: ["Data export", "Download your posts to keep, or to open in a spreadsheet."],
     providers: ["Email providers", "What email copies are sent with. Add the domains each one sends from and test them; optional."],
     destinations: ["Email destinations", managed ? "The addresses email copies are sent to. Verify an address with a code to use it." : "The addresses email copies are sent to. Test each one with a provider."],
+    agents: ["AI agents", "Let an AI agent, such as Claude Code, set up your inbox: its sources, categories, rules and relays."],
   };
   const [title, lead] = heads[section];
 
@@ -227,6 +230,7 @@ export default function SettingsPage() {
     export: () => <ExportPanel refused={i.export_refused} />,
     providers: () => <><CloudflareProvider /><ResendConnect returnTo={returnTo} /></>,
     destinations: () => (managed ? (Destinations ? <Destinations /> : null) : <EmailDestinations />),
+    agents: () => <AgentKeys base={i.base_url} />,
   };
 
   return (

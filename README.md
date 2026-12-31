@@ -144,6 +144,22 @@ Each message is stored **once**: the request body as it arrived, and its headers
 
   Keys have a scope: a **send** key posts, a **read** key reads, and neither does the other's job. Read keys are for servers (no CORS) and expose senders' contact details, so keep them private.
 
+## Set it up with an AI agent
+
+An AI agent (Claude Code, Cursor and others) can set your inbox up for you over [MCP](https://modelcontextprotocol.io). Make a key in **Account settings → AI agents**, then:
+
+```bash
+claude mcp add --transport http postsink https://YOUR-WORKER.workers.dev/v1/mcp --header "Authorization: Bearer psa_…"
+```
+
+Then ask for what you want: "Add my site example.com, file GitHub issues under Bugs, and send Stripe payments to Slack."
+
+- **It can** see the setup, and add, change and remove sources, categories, rules and relays, try a rule on recent posts, and change the inbox's settings. Everything goes through the checks the dashboard's own requests do, your plan's limits included.
+- **It can't** read, send or delete posts, sign in, buy anything, or make keys. Trying a rule does show it the titles and some field values of the latest 20 posts. Lowering how long posts are kept deletes older ones.
+- A new source's key or secret is in the answer the agent gets, once, so that it can put it where it belongs.
+- A drop rule has to be confirmed, as in the dashboard: what it matches is never saved.
+- A key works until you revoke it, is stored only as a hash, and may make 120 requests a minute. It goes in a header, so apps that can only connect by signing in (OAuth), such as claude.ai's connectors, can't use it yet.
+
 ## What you get
 
 - **Inboxes**: one per form or app, each with its own address (`POST /inbox/:id`), keys, allowed websites, limits and rules.
@@ -346,6 +362,7 @@ Public form endpoints can't be made "secret" — anything in a browser can be co
 | Layer | Stops | Mode |
 | --- | --- | --- |
 | **API key** (hashed, per inbox, revocable) | Anyone without your backend's secret | server |
+| **Agent key** (hashed, revocable) | Setting the inbox up over MCP without your say. It can add relays, so treat it like a password | agents |
 | **Origin allow-list + CORS** (exact or `https://*.example.com`, never `*`) | Other *websites* and browsers embedding your endpoint. **Not** `curl`, which can fake `Origin`. | browser |
 | **Spam trap** (a hidden field, kept as a spam rule) | Naive form-filling bots (they get a fake success; it's stored, never relayed) | browser |
 | **Cloudflare Turnstile** (per-inbox secret) | Scripts that copied the endpoint from dev tools — the only control that does | browser |

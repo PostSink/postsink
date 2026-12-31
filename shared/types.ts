@@ -200,6 +200,15 @@ export interface Destination {
 /** How a server inbox verifies signed webhooks: none, GitHub, Standard Webhooks, Stripe, or a plain HMAC-SHA256 of the body. */
 export type SigningScheme = "" | "github" | "standard" | "stripe" | "hmac_sha256";
 
+/** A key an AI agent sets the inbox up with. */
+export interface AgentKey {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: number;
+  last_used_at: number | null;
+}
+
 export interface ApiKey {
   id: string;
   inbox_id: string;
