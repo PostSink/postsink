@@ -86,6 +86,9 @@ describe("the one inbox", () => {
     const r = await w.form({ a: "b" });
     expect([r.status, await code(r)]).toEqual([403, "no_sources"]);
     expect((await w.api(w.at, "DELETE")).status).toBe(400);
+    // Nor can its address be changed from outside: it is in people's forms and webhooks.
+    await w.api(w.at, "PATCH", { name: "Renamed", slug: "other", short: "other" });
+    expect((await w.api("/inbox")).body.inbox).toMatchObject({ id: w.inbox.id, slug: w.inbox.slug, short: w.inbox.short });
   });
 
   it("makes only one when two tabs ask at the same moment", async () => {
